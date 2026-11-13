@@ -16,6 +16,7 @@ public class TableauWorkbook {
 	private String name = null;
 	private Document doc = null;
 	private List<DatabaseTable> tables = new ArrayList<>();
+	private List<String> datasourceNames = new ArrayList<>();
 	
 	public TableauWorkbook(String twbFilePath) {
 		if (twbFilePath == null || twbFilePath.trim().isEmpty()) {
@@ -36,6 +37,25 @@ public class TableauWorkbook {
 		List<Node> connectionNodes = getConnections();
 		for (Node cn : connectionNodes) {
 			analyseConnection((Element) cn);
+		}
+		collectDatasources();
+	}
+	
+	private void collectDatasources() throws Exception {
+		Element root = getDocument().getRootElement();
+		List<Node> nodes = root.selectNodes("/workbook/datasources/datasource/repository-location");
+		for (Node node: nodes) {
+			Element rl = (Element) node;
+			String path = rl.attributeValue("path");
+			if (path != null && path.endsWith("/datasources")) {
+				// it is a remote datasource
+				String name = rl.attributeValue("id");
+				if (name != null && name.trim().isEmpty() == false) {
+					if (datasourceNames.contains(name) == false) {
+						datasourceNames.add(name);
+					}
+				}
+			}
 		}
 	}
 	
@@ -102,6 +122,10 @@ public class TableauWorkbook {
 
 	public String getName() {
 		return name;
+	}
+
+	public List<String> getDatasourceNames() {
+		return datasourceNames;
 	}
 
 }

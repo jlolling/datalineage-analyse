@@ -119,9 +119,9 @@ public class TestSimpleSQLParser {
 			    + "+ \" as display_string\n"
 			    + "from \" + context.B17_CORE_DB_Schema + \".\" + context.target_table + \" \" + (String)globalMap.get(\"whereClause\")";
 		ContextVarResolver r = new ContextVarResolver();
-		r.addContextVar("B17_CORE_DB_Schema", "b17_core");
-		r.addContextVar("target_table", "businessobject");
-		String sql = r.replaceContextVars(code);
+		r.setContextParameter("B17_CORE_DB_Schema", "b17_core", null);
+		r.setContextParameter("target_table", "businessobject", null);
+		String sql = r.replace(code);
 		SimpleSQLParser parser = new SimpleSQLParser();
 		parser.parseScript(sql);
 		List<SQLStatement> stats = parser.getStatements();
@@ -213,4 +213,30 @@ public class TestSimpleSQLParser {
 		assertEquals("Table not found", expected, actual);
 	}
 
+	@Test
+	public void testSelectMysql() {
+		String expected = "db.mytable";
+		String test = "select * from ((`db`.`mytable`))";
+		List<String> tables = SimpleSQLParser.findFromTables(test);
+		System.out.println(tables.get(0));
+		assertEquals("Table not found", expected, tables.get(0));
+	}
+
+	@Test
+	public void testCreateView() {
+		String expected = "db.mytable";
+		String test = "create view `db`.`mytable` AS select * from TABLE";
+		String actual = SimpleSQLParser.findCreateViewName(test);
+		System.out.println(actual);
+		assertEquals("Table not found", expected, actual);
+	}
+
+	@Test
+	public void testCreateTable() {
+		String expected = "db.mytable";
+		String test = "create table `db`.`mytable` (id int)";
+		String actual = SimpleSQLParser.findCreateTableName(test);
+		System.out.println(actual);
+		assertEquals("Table not found", expected, actual);
+	}
 }
