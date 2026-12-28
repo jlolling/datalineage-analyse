@@ -92,7 +92,7 @@ public class TestTemplatesGenerated {
 		assertEquals(3, countChain);
 		assertEquals(Integer.valueOf((int) countTables), globalMap.get("tAnalyseTalendJobs_1_TABLES_NB_LINE"));
 		assertEquals(Integer.valueOf(3), globalMap.get("tAnalyseTalendJobs_1_JOB_CHAIN_NB_LINE"));
-		assertEquals(Integer.valueOf(13), globalMap.get("tAnalyseTalendJobs_1_NB_JOBS"));
+		assertEquals(Integer.valueOf(14), globalMap.get("tAnalyseTalendJobs_1_NB_JOBS"));
 		assertEquals(Integer.valueOf(0), globalMap.get("tAnalyseTalendJobs_1_NB_ERRORS"));
 		assertNull(globalMap.get("tAnalyseTalendJobs_1_ERROR_MESSAGE"));
 	}

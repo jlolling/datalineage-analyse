@@ -195,7 +195,8 @@ public class AnalyseTables {
 	}
 	
 	private List<DatabaseTable> getDatabaseTables(DatabaseLocation location, String tableName) {
-		tableName = tableName.replace("\"", "");
+		// quoted identifiers: "T", \"T\" (Java escaped), `t` (MySQL), [t] (MSSQL)
+		tableName = SQLCodeUtil.cleanupEnclosures(tableName.replace("\\\"", "\""));
 		List<DatabaseTable> list = new ArrayList<>();
 		if (tableSeparator != null) {
 			String[] names = tableName.split(tableSeparator);

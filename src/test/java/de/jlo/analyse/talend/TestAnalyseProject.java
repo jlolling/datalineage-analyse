@@ -33,7 +33,7 @@ public class TestAnalyseProject {
 		rows.forEach(System.out::println);
 		a.getJobChain().forEach(System.out::println);
 		System.out.println("Errors: " + a.getErrors());
-		assertEquals(13, a.getCountJobs());
+		assertEquals(14, a.getCountJobs());
 		assertTrue(a.getErrors().isEmpty());
 		assertTrue(rows.contains("test_oracle_tables|scott.emp|orcl|orahost1/orcl|read"));
 		assertTrue(rows.contains("test_oracle_tables|dwh_core.fact_sales|dwh|orarac/dwh|write"));

@@ -44,7 +44,8 @@ public class DatabaseLocationResolver {
 		case REDSHIFT:
 			return new DatabaseLocation(getHost(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA_DB", "public"));
 		case MSSQL:
-			return new DatabaseLocation(getHost(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA_DB", "dbo"));
+			// the bulk components name the schema DB_SCHEMA
+			return new DatabaseLocation(getHost(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA_DB", getValue(c, "DB_SCHEMA", "dbo")));
 		case DB2: {
 			String schema = getValue(c, "TABLESCHEMA"); // tDB2Connection, tDB2Input...
 			if (schema == null) {

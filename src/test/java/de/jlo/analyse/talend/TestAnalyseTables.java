@@ -417,4 +417,39 @@ public class TestAnalyseTables {
 		assertContains(a.getListOutputTables(), "127.0.0.1", "arbeit", "dim_material");
 	}
 
+	@Test
+	public void testAnalyseBulkComponents() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		Job testJob = project.getLatestJob("test_bulk_tables");
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		List<DatabaseTable> written = a.getListOutputTables();
+		List<DatabaseTable> created = a.getListCreateTables();
+		written.forEach(System.out::println);
+		// Oracle via connection (schema in the table name), own connection with service name, hidden RAC URL ignored
+		assertContains(written, "orahost", "orcl", "stage.t_ora_bulk");
+		assertContains(written, "orahost3", "svc3", "etl.t_ora_ob");
+		// MySQL via connection, tMysqlOutputBulkExec has only own settings
+		assertContains(written, "mysqlhost", "shop", "bulk_my");
+		assertContains(written, "mysql9", "load", "bulk_my2");
+		// PostgreSQL with schema and default schema public
+		assertContains(written, "pg9", "dwh9", "stage.bulk_pg");
+		assertContains(written, "pg9", "dwh9", "public.bulk_pg2");
+		// MSSQL bulk components name the schema DB_SCHEMA, default dbo
+		assertContains(written, "sql9", "sales9", "etl.bulk_ms");
+		assertContains(written, "sql9", "sales9", "dbo.bulk_ms2");
+		// Exasol
+		assertContains(written, "exa9", null, "stage9.bulk_exa");
+		// tMSSqlBulkExec with action EXPORT writes no table
+		assertEquals("Number written tables wrong", 9, written.size());
+		// created: action on table creates, not with TRUNCATE, NONE, parallel execution or EXPORT
+		assertContains(created, "orahost", "orcl", "stage.t_ora_bulk");
+		assertContains(created, "mysql9", "load", "bulk_my2");
+		assertContains(created, "pg9", "dwh9", "public.bulk_pg2");
+		assertContains(created, "sql9", "sales9", "etl.bulk_ms");
+		assertContains(created, "exa9", null, "stage9.bulk_exa");
+		assertEquals("Number created tables wrong", 5, created.size());
+	}
+
 }

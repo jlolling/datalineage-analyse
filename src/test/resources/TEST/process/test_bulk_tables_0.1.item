@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><talendfile:ProcessType xmlns:talendfile="platform:/resource/org.talend.model/model/TalendFile.xsd" xmlns:xmi="http://www.omg.org/XMI" defaultContext="Default" jobType="Standard" xmi:version="2.0">
+  <context confirmationNeeded="false" hide="false" name="Default"/>
+  <node componentName="tOracleConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_TYPE" value="ORACLE_SID"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;orahost&quot;"/>
+    <elementParameter field="TEXT" name="PORT" value="&quot;1521&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;ORCL&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;scott&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+  </node>
+  <node componentName="tOracleBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;STAGE.T_ORA_BULK&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="CREATE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tOracleOutputBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleOutputBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_TYPE" value="ORACLE_SERVICE_NAME"/>
+    <elementParameter field="TEXT" name="RAC_URL" value="&quot;jdbc:oracle:thin:@//wrongrac:1521/WRONG&quot;"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;orahost3&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;SVC3&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;etl&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;\&quot;T_ORA_OB\&quot;&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="NONE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tMysqlConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;mysqlhost&quot;"/>
+    <elementParameter field="TEXT" name="PORT" value="&quot;3306&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;shop&quot;"/>
+  </node>
+  <node componentName="tMysqlBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tMysqlBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;`bulk_my`&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="TRUNCATE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tMysqlOutputBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tMysqlOutputBulkExec_1"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;mysql9:3306&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;load&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;bulk_my2&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="DROP_IF_EXISTS_AND_CREATE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tPostgresqlBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tPostgresqlBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;pg9&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;dwh9&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;stage&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;bulk_pg&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="CREATE_IF_NOT_EXISTS"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="true"/>
+  </node>
+  <node componentName="tPostgresqlOutputBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tPostgresqlOutputBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;pg9&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;dwh9&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;bulk_pg2&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="CREATE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tMSSqlBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tMSSqlBulkExec_1"/>
+    <elementParameter field="TEXT" name="ACTION" value="INSERT"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;sql9&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;Sales9&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;etl&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;bulk_ms&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="CREATE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tMSSqlBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tMSSqlBulkExec_2"/>
+    <elementParameter field="TEXT" name="ACTION" value="EXPORT"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;sql9&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;Sales9&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;hidden_ms&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="CREATE"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;SELECT * FROM TABLE&quot;"/>
+  </node>
+  <node componentName="tMSSqlOutputBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tMSSqlOutputBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;sql9&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;Sales9&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;bulk_ms2&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="NONE"/>
+    <elementParameter field="TEXT" name="PARALLELIZE" value="false"/>
+  </node>
+  <node componentName="tExasolBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tExasolBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;exa9&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;STAGE9&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;BULK_EXA&quot;"/>
+    <elementParameter field="TEXT" name="TABLE_ACTION" value="DROP_CREATE"/>
+    <elementParameter field="TEXT" name="SOURCE" value="LOCAL_FILE"/>
+  </node>
+</talendfile:ProcessType>
