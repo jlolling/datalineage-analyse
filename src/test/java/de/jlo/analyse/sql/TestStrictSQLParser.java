@@ -1783,4 +1783,67 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testSQLTableParts() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dbo");
+		p.setDefaultDatabase("sales");
+		p.parseScriptFromCode("insert into archive.dbo.orders_old select * from dbo.orders o join customers c on c.id = o.cid;\n"
+				+ "create table stage.t_new as select * from srv1.erp.app.items;\n"
+				+ "drop table Stage.T_Old");
+		List<SQLTable> read = p.getSQLTablesRead();
+		assertEquals("[sales.dbo.orders, sales.dbo.customers, srv1.erp.app.items]", read.toString());
+		SQLTable orders = read.get(0);
+		assertEquals("sales", orders.getDatabaseName());
+		assertEquals("dbo", orders.getSchemaName());
+		assertEquals("orders", orders.getTableName());
+		// more than three parts (linked server): the leading parts stay in the database
+		SQLTable items = read.get(2);
+		assertEquals("srv1.erp", items.getDatabaseName());
+		assertEquals("app", items.getSchemaName());
+		assertEquals("items", items.getTableName());
+		SQLTable old = p.getSQLTablesWritten().get(0);
+		assertEquals("archive", old.getDatabaseName());
+		assertEquals("dbo", old.getSchemaName());
+		assertEquals("orders_old", old.getTableName());
+		assertEquals("[sales.stage.t_new]", p.getSQLTablesCreated().toString());
+		// the parts keep the case, equals ignores it
+		SQLTable dropped = p.getSQLTablesDropped().get(0);
+		assertEquals("Stage", dropped.getSchemaName());
+		assertEquals("T_Old", dropped.getTableName());
+		assertEquals(new SQLTable("SALES", "stage", "t_old"), dropped);
+		assertEquals(new SQLTable("SALES", "stage", "t_old").hashCode(), dropped.hashCode());
+	}
+
+	@Test
+	public void testSQLTablePartsMysql() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setSchemaIsDatabase(true);
+		p.setDefaultDatabase("shop");
+		p.parseScriptFromCode("insert into report.daily select * from orders o join crm.customers c on c.id = o.cid");
+		// database and schema are the same: database.table
+		assertEquals("[shop.orders, crm.customers]", p.getSQLTablesRead().toString());
+		SQLTable customers = p.getSQLTablesRead().get(1);
+		assertEquals("crm", customers.getDatabaseName());
+		assertNull(customers.getSchemaName());
+		assertEquals("customers", customers.getTableName());
+		assertEquals("[report.daily]", p.getSQLTablesWritten().toString());
+	}
+
+	@Test
+	public void testSQLTablePartsWithoutDefaults() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCode("select * from orders o join app.items i on i.oid = o.id");
+		assertEquals("[orders, app.items]", p.getSQLTablesRead().toString());
+		SQLTable orders = p.getSQLTablesRead().get(0);
+		assertNull(orders.getDatabaseName());
+		assertNull(orders.getSchemaName());
+		assertEquals("orders", orders.getTableName());
+		SQLTable items = p.getSQLTablesRead().get(1);
+		assertNull(items.getDatabaseName());
+		assertEquals("app", items.getSchemaName());
+		// the plain names are unchanged
+		assertEquals("[orders, app.items]", p.getTablesRead().toString());
+	}
+
 }
