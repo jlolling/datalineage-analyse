@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import net.sf.jsqlparser.expression.Function;
@@ -118,12 +119,14 @@ public class StrictSQLParser {
 								SQLCodeUtil.replaceHashCommentsAndAssignments(
 								SQLCodeUtil.removeBraketsAroundNumbers(
 								SQLCodeUtil.cleanupEmptyLines(sql)))));
+		// the executor runs the parser with timeout, it must be shut down, otherwise its thread keeps the JVM alive
+		ExecutorService executor = Executors.newSingleThreadExecutor();
 		try {
 			CCJSqlParser parser = new CCJSqlParser(new StringProvider(parsedSQLCode))
 					.withTimeOut(timeout)
 					.withAllowComplexParsing(true)
 					.withSquareBracketQuotation(true);
-			Statement stmt = CCJSqlParserUtil.parseStatements(parser, Executors.newSingleThreadExecutor()).get(0);			
+			Statement stmt = CCJSqlParserUtil.parseStatements(parser, executor).get(0);
 			analyseStatement(stmt);
 		} catch (Exception e) {
 			if (e.getMessage().contains("unexpected token: \"@\"")) {
@@ -134,6 +137,8 @@ public class StrictSQLParser {
 				parseStatementFromCodeSimple(parsedSQLCode);
 				throw e;
 			}
+		} finally {
+			executor.shutdownNow();
 		}
 	}
 	

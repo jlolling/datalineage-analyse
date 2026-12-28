@@ -1207,4 +1207,20 @@ public class TestStrictSQLParser {
 	}
 
 
+	@Test
+	public void testNoThreadLeft() throws Exception {
+		// every parse runs in an executor, its thread must end, otherwise a job analysing many queries never ends
+		StrictSQLParser warmUp = new StrictSQLParser();
+		warmUp.parseStatementFromCode("select a from t0");
+		Thread.sleep(200);
+		int before = Thread.activeCount();
+		for (int i = 0; i < 20; i++) {
+			StrictSQLParser p = new StrictSQLParser();
+			p.parseStatementFromCode("insert into t" + i + " select a from s" + i);
+		}
+		Thread.sleep(500);
+		int after = Thread.activeCount();
+		assertTrue("threads before: " + before + " after: " + after, after <= before + 1);
+	}
+
 }
