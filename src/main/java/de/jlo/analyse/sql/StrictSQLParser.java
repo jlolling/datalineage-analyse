@@ -37,6 +37,7 @@ public class StrictSQLParser {
 	private static final Pattern ALTER_RENAME_PATTERN = Pattern.compile("^alter\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)\\s+rename\\s+to\\s+([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern SP_RENAME_PATTERN = Pattern.compile("^(?:exec(?:ute)?\\s+)?(?:\\[?\\w+\\]?\\.)*\\[?sp_rename\\]?\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern SELECT_INTO_PATTERN = Pattern.compile("^(?:with\\b.*?)?select\\b.*?\\binto\\s+(?:(temp|temporary|unlogged)\\s+)?(?:table\\s+)?([^\\s,;()]+)\\s+from\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern CREATE_TABLE_LIKE_PATTERN = Pattern.compile("^create\\s+(?:or\\s+replace\\s+)?(?:(?:global\\s+|local\\s+)?(temp|temporary)\\s+)?table\\s+(?:if\\s+not\\s+exists\\s+)?([^\\s(]+)\\s*\\(?\\s*like\\s+([^\\s,;)]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -56,6 +57,25 @@ public class StrictSQLParser {
 	
 	public StrictSQLParser() {}
 	
+	/**
+	 * CREATE [OR REPLACE] [TEMPORARY] TABLE [IF NOT EXISTS] t LIKE s [INCLUDING ...] (MySQL, Exasol, DB2, Snowflake)
+	 * and CREATE TABLE t (LIKE s [INCLUDING ...], ...) (PostgreSQL): t is created.
+	 * Only the structure of s is copied, s is not read.
+	 * @return true if the statement is a CREATE TABLE LIKE
+	 */
+	private boolean analyseCreateTableLike(String sql) {
+		Matcher m = CREATE_TABLE_LIKE_PATTERN.matcher(SimpleSQLParser.removeAllComments(sql).trim());
+		if (m.find() == false) {
+			return false;
+		}
+		if (m.group(1) != null) {
+			addTable(listCreateTempTables, getFullQualifiedName(m.group(2)));
+		} else {
+			addTable(listCreateTables, getFullQualifiedName(m.group(2)));
+		}
+		return true;
+	}
+
 	/**
 	 * MSSQL: [EXEC[UTE]] [sys.]sp_rename [@objname =] 'old', [@newname =] 'new' [, [@objtype =] 'OBJECT'].
 	 * The table stays in its schema. Other object types (COLUMN, INDEX, ...) are ignored.
@@ -221,7 +241,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			return;
 		}
-		if (analyseSpRename(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql)) {
 			return;
 		}
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
@@ -276,7 +296,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
 		}
-		if (analyseSpRename(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql)) {
 			parsedSQLCode = sql;
 			return;
 		}

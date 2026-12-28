@@ -1,6 +1,7 @@
 package de.jlo.analyse.sql;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -1442,6 +1443,24 @@ public class TestStrictSQLParser {
 		p.parseStatementFromCodeSimple("SELECT a INTO OUTFILE '/tmp/x' FROM s10");
 		assertTrue(p.getTablesCreated().isEmpty());
 		assertEquals("[dflt.s10]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testCreateTableLike() throws Exception {
+		StrictSQLParser p = parse("CREATE TABLE new_t LIKE core.old_t;\n"
+				+ "create table if not exists s.n2 like o2;\n"
+				+ "CREATE TABLE n3 (LIKE o3 INCLUDING ALL);\n"
+				+ "create table n5 (like o5 including defaults, extra int);\n"
+				+ "CREATE TABLE n7 LIKE o7 INCLUDING DEFAULTS;\n"
+				+ "create or replace table n8 like o8;\n"
+				+ "CREATE TEMPORARY TABLE tmp1 LIKE o6;\n"
+				+ "insert into n8 select * from tmp1;\n"
+				+ "create table n9 (like_col int)");
+		assertEquals("[dflt.new_t, s.n2, dflt.n3, dflt.n5, dflt.n7, dflt.n8, dflt.n9]", p.getTablesCreated().toString());
+		// the template is not read, the temporary table is left out
+		assertTrue(p.getTablesRead().isEmpty());
+		assertEquals("[dflt.n8]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
 	}
 
 }
