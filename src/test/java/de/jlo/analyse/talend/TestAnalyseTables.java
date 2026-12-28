@@ -302,7 +302,7 @@ public class TestAnalyseTables {
 		assertContains(out, "10.0.0.11..13", null, "stage.t1");
 		assertContains(in, "exahost", null, "dwh.dim_x");
 		assertEquals("Number read tables wrong", 16, in.size());
-		assertEquals("Number written tables wrong", 11, out.size());
+		assertEquals("Number written tables wrong", 15, out.size());
 	}
 
 	@Test
@@ -393,7 +393,14 @@ public class TestAnalyseTables {
 		assertContains(created, "pghost", "dwh", "public.t_pg");
 		// unsupported database type: table without host and database, no error
 		assertContains(created, null, null, "t_vertica");
-		assertEquals("Number created tables wrong", 11, created.size());
+		// output components with a creating TABLE_ACTION
+		assertContains(created, "pghost", "dwh", "core.ta_pg");
+		assertContains(created, "sqlhost", "sales", "dbo.ta_ms");
+		// TRUNCATE, PARALLELIZE (hides TABLE_ACTION) and no TABLE_ACTION at all create nothing
+		for (DatabaseTable t : created) {
+			assertFalse("not created: " + t, t.getTableName().startsWith("ta_my") || t.getTableName().equals("orders_copy"));
+		}
+		assertEquals("Number created tables wrong", 13, created.size());
 	}
 
 	@Test

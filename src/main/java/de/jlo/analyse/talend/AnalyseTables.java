@@ -151,8 +151,8 @@ public class AnalyseTables {
 	}
 	
 	/**
-	 * @return true or false, null if a parameter of the condition does not exist (older component versions):
-	 * then the condition decides nothing
+	 * @return true or false, null if a check box of the condition does not exist (older component versions):
+	 * then the condition decides nothing. A missing parameter compared with values (param=V1|V2) is false.
 	 */
 	private Boolean isConditionMet(Component c, String condition) throws Exception {
 		// all parts combined with " and " must be met
@@ -177,7 +177,9 @@ public class AnalyseTables {
 		}
 		String value = c.getComponentValueByName(param);
 		if (value == null) {
-			return null;
+			// a missing check box decides nothing (older component versions),
+			// a missing value is none of the expected values (e.g. TABLE_ACTION defaults to NONE)
+			return pos > 0 ? Boolean.FALSE : null;
 		}
 		value = value.replace("\"", "").trim();
 		for (String expected : expectedValues) {
