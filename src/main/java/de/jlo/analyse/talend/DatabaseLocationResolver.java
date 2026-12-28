@@ -134,6 +134,34 @@ public class DatabaseLocationResolver {
 		return JdbcUrlParser.parse(getValue(c, jdbcUrlAttribute));
 	}
 
+	/**
+	 * Location of the source of a tExasolBulkExec importing from a remote database
+	 * (IMPORT FROM EXA / ORA / JDBC). Only the parameters of the selected source are read.
+	 * With an existing connection only its name in Exasol is known: no host and database.
+	 * @return the location or null if the source is not a remote database (e.g. a file)
+	 */
+	public DatabaseLocation resolveExasolRemoteImport(Component c) throws Exception {
+		String source = getValue(c, "SOURCE");
+		if (source == null) {
+			return null;
+		}
+		boolean useExisting = "true".equals(getValue(c, "REMOTE_USE_EXISTING_CONNECTION"));
+		switch (source) {
+		case "REMOTE_EXA":
+			return useExisting ? new DatabaseLocation(null, null, null) : new DatabaseLocation(getHost(c, "REMOTE_EXA_HOST"), null, null);
+		case "REMOTE_ORA": {
+			DatabaseLocation loc = useExisting ? new DatabaseLocation(null, null, null) : JdbcUrlParser.parseOracle(getValue(c, "REMOTE_ORA_URL"));
+			// Oracle: the default schema is the user
+			String user = "false".equals(getValue(c, "USE_REMOTE_ATHENTICATION")) ? null : getValue(c, "REMOTE_USER");
+			return new DatabaseLocation(loc.getHost(), loc.getDatabase(), user);
+		}
+		case "REMOTE_JDBC":
+			return useExisting ? new DatabaseLocation(null, null, null) : JdbcUrlParser.parse(getValue(c, "REMOTE_JDBC_URL"));
+		default:
+			return null;
+		}
+	}
+
 	private String getHost(Component c, String attributeName) throws Exception {
 		String host = getValue(c, attributeName);
 		if (host != null && host.startsWith("[") == false) {

@@ -73,24 +73,13 @@ public class AnalyseTables {
 			attrName = getActiveProperty(c, "QUERY");
 			if (attrName != null) {
 				String queryValue = c.getComponentValueByName(attrName);
-				if (queryValue != null && queryValue.replace("\"", "").trim().isEmpty() == false) {
-					DatabaseLocation location = getDatabaseLocation(c, false);
-					String query = contextVarResolver.replace(queryValue);
-					query = SQLCodeUtil.replaceGlobalMapVars(query);
-					query = SQLCodeUtil.convertJavaToSqlCode(query);
-					StrictSQLParser parser = new StrictSQLParser();
-					parser.setDefaultSchema(location.getSchema());
-					parser.parseScriptFromCode(query);
-					for (String tableName : parser.getTablesRead()) {
-						addInputTable(createTable(location, tableName));
-					}
-					for (String tableName : parser.getTablesWritten()) {
-						addOutputTable(createTable(location, tableName));
-					}
-					for (String tableName : parser.getTablesCreated()) {
-						addCreateTable(createTable(location, tableName));
-					}
+				if (isNotEmpty(queryValue)) {
+					analyseQuery(getDatabaseLocation(c, false), queryValue);
 				}
+			}
+			// source of an import from a remote database (tExasolBulkExec)
+			if ("EXASOL".equals(getProperty(c, "REMOTE_IMPORT"))) {
+				analyseExasolRemoteImport(c);
 			}
 			// table read by an input component
 			List<DatabaseTable> tables = getConfiguredTables(c, "SOURCE_TABLE", false);
@@ -106,6 +95,58 @@ public class AnalyseTables {
 			tables = getConfiguredTables(c, "CREATE_TABLE", true);
 			if (tables != null) {
 				addCreateTables(tables);
+			}
+		}
+	}
+	
+	private static boolean isNotEmpty(String value) {
+		return value != null && value.replace("\"", "").trim().isEmpty() == false;
+	}
+	
+	private void analyseQuery(DatabaseLocation location, String queryValue) throws Exception {
+		String query = contextVarResolver.replace(queryValue);
+		query = SQLCodeUtil.replaceGlobalMapVars(query);
+		query = SQLCodeUtil.convertJavaToSqlCode(query);
+		StrictSQLParser parser = new StrictSQLParser();
+		parser.setDefaultSchema(location.getSchema());
+		parser.parseScriptFromCode(query);
+		for (String tableName : parser.getTablesRead()) {
+			addInputTable(createTable(location, tableName));
+		}
+		for (String tableName : parser.getTablesWritten()) {
+			addOutputTable(createTable(location, tableName));
+		}
+		for (String tableName : parser.getTablesCreated()) {
+			addCreateTable(createTable(location, tableName));
+		}
+	}
+	
+	/**
+	 * tExasolBulkExec importing from Exasol, Oracle or a JDBC database: the source table
+	 * (SOURCE_SCHEMA_DB and SOURCE_TABLE) or the own select (SOURCE_QUERY) is read in the remote database.
+	 */
+	private void analyseExasolRemoteImport(Component c) throws Exception {
+		DatabaseLocation location = databaseLocationResolver.resolveExasolRemoteImport(c);
+		if (location == null) {
+			return; // import from a file
+		}
+		if ("true".equals(c.getComponentValueByName("USE_SELF_DEFINED_SELECT"))) {
+			String query = c.getComponentValueByName("SOURCE_QUERY");
+			if (isNotEmpty(query)) {
+				analyseQuery(location, query);
+			}
+		} else {
+			String table = c.getComponentValueByName("SOURCE_TABLE");
+			if (isNotEmpty(table)) {
+				table = contextVarResolver.replace(table);
+				String schema = c.getComponentValueByName("SOURCE_SCHEMA_DB");
+				if (isNotEmpty(schema)) {
+					schema = contextVarResolver.replace(schema).replace("\"", "").trim();
+					if (table.contains(".") == false) {
+						table = schema + "." + table.replace("\"", "").trim();
+					}
+				}
+				addInputTables(getDatabaseTables(location, table));
 			}
 		}
 	}
