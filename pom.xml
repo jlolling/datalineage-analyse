@@ -37,6 +37,13 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
+			<!-- runs the javajet templates of the component in the tests (TestTemplates*) -->
+			<groupId>io.github.jlolling</groupId>
+			<artifactId>mock-talend-javajet</artifactId>
+			<version>1.1</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
 			<groupId>jaxen</groupId>
 			<artifactId>jaxen</artifactId>
 			<version>1.1.6</version>
@@ -98,6 +105,32 @@
 						<goals>
 							<goal>shade</goal>
 						</goals>
+						<configuration>
+							<!-- the jar with all dependencies is jlo-talend-analyse-<version>-all.jar,
+							the component gets the project jar and the dependencies separately -->
+							<shadedArtifactAttached>true</shadedArtifactAttached>
+							<shadedClassifierName>all</shadedClassifierName>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>de.cimt.talendcomp</groupId>
+				<artifactId>cimt-talendcomp-maven-plugin</artifactId>
+				<version>5.0</version>
+				<configuration>
+					<studioUserComponentFolder>${custom_component_folder}</studioUserComponentFolder>
+					<useTalendLibrariesMavenLocation>false</useTalendLibrariesMavenLocation>
+				</configuration>
+				<executions>
+					<execution>
+						<id>tAnalyseTalendJobs</id>
+						<goals>
+							<goal>component</goal>
+						</goals>
+						<configuration>
+							<componentName>tAnalyseTalendJobs</componentName>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>

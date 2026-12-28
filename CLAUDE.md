@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Library `com.github.jlolling:jlo-talend-analyse` (no Talend component, no cimt maven plugin). It is used inside Talend jobs (tJava/tJavaFlex, see README) to build a data lineage of a Talend project:
+Library `com.github.jlolling:jlo-talend-analyse` and the Talend component `tAnalyseTalendJobs` (`src/main/components`, doc in `doc/tAnalyseTalendJobs.md`). The library is also used directly inside Talend jobs (tJava/tJavaFlex, see README) to build a data lineage of a Talend project:
 
 - `de.jlo.analyse.talend`: reads a Talend project folder (`Project`, `Job`, `Component`).
   - `AnalyseTables`: tables read, written and created by one job, each with host, database and table name (`DatabaseTable`).
@@ -8,7 +8,9 @@ Library `com.github.jlolling:jlo-talend-analyse` (no Talend component, no cimt m
 - `de.jlo.analyse.sql`: SQL parsing (`StrictSQLParser` on JSqlParser, `SimpleSQLParser`).
 - `de.jlo.analyse.tableau`: tables used by Tableau workbooks and datasources.
 
-Java 17, build `mvn clean install` (shaded jar).
+- `AnalyseProject`: all jobs of a project (latest version) for the component: rows for TABLES (job, table, database, `host/database`, read/write/create) and JOB_CHAIN (parent, child), delivered together by `next()`.
+
+Java 17, build `mvn clean install`: tests, the jar, the shaded jar with classifier `all`, then the cimt-talendcomp-maven-plugin 5.0 assembles the component (project jar plus runtime dependencies, IMPORTS rewritten) and copies it to `${custom_component_folder}`. The component needs the plain project jar, not the shaded one. log4j is `provided` (the job brings it).
 
 ## Table analysis
 
@@ -24,5 +26,7 @@ Java 17, build `mvn clean install` (shaded jar).
 - Component names must match the `.item` exactly (e.g. `tMSSqlInput`, not `tMssqlInput`). Generic tDB* components are stored with the concrete name (`tMysqlConnection` with unique name `tDBConnection_1`).
 
 ## Tests
+
+The JET templates are tested with mock-talend-javajet: `de.jlo.analyse.component.TestTemplates` (all phases with defaults) and `TestTemplatesGenerated` (generated code compiled and run against the test project). New jobs in `src/test/resources/TEST` change the counts expected there and in `TestAnalyseProject`.
 
 JUnit 4. `src/test/resources/TEST` is a small Talend project; adding a job there changes the job count in `TestProject`. Synthetic jobs (`test_oracle_tables`, `test_db_types`) only need the `node`/`elementParameter` elements that are analysed. The Tableau tests copy their resources to `/tmp`.

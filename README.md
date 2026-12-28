@@ -4,6 +4,14 @@ This library contains analyse features for
 * SQL Scripts
 * Tableau workbooks and datasources
 
+# Talend component tAnalyseTalendJobs
+The component analyses all jobs of a project folder and delivers two flows:
+TABLES (JOB_NAME, TABLE_NAME, DATABASE, LOCATION, IO_TYPE) and JOB_CHAIN (PARENT_JOB, CHILD_JOB).
+See [doc/tAnalyseTalendJobs.md](doc/tAnalyseTalendJobs.md).
+`mvn clean install` builds it and copies it into the Studio custom component folder (`custom_component_folder` in `~/.m2/settings.xml`).
+
+The examples below use the library directly in tJava/tJavaFlex. The library jar with all dependencies is `jlo-talend-analyse-<version>-all.jar`.
+
 # Analysing Talend Jobs
 ## Initialize Project
 The first thing to do is to initialize a Project object by the Talend project root folder (where the file talend.project is located).

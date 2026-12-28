@@ -1,0 +1,58 @@
+# tAnalyseTalendJobs
+
+Analyses all jobs of a Talend or Talaxie project and delivers the data lineage in two output flows:
+the tables every job reads, writes and creates, and the jobs every job calls with tRunJob.
+
+The component reads the project folder directly, Talend Studio is not needed.
+Each job is analysed in its latest version.
+
+## Basic settings
+
+| Parameter | Description |
+|---|---|
+| Project folder | The folder of the project, the one containing `talend.project` (e.g. `<workspace>/MY_PROJECT`). |
+| Context names | Context values in the jobs (host, database, table names in context variables) are taken from these contexts. Several names comma separated, the first one a job has is used. Default `"Default"`. |
+| Die on error | Checked (default): a job that cannot be analysed stops the component. Unchecked: the job is skipped, the error is in `ERROR_MESSAGE` and counted in `NB_ERRORS`. |
+
+## Advanced settings
+
+| Parameter | Description |
+|---|---|
+| Job name filter | Regular expression, only jobs whose name contains a match are analysed. Empty: all jobs. Use `^name$` for an exact name. |
+
+## Output flows
+
+Both flows are optional. Every row of one flow is independent of the row of the other flow delivered at the same time.
+
+### TABLES
+
+| Column | Description |
+|---|---|
+| JOB_NAME | The job using the table. |
+| TABLE_NAME | Table name, with the schema if known (`schema.table`). |
+| DATABASE | Database name (Oracle SID or service name, PostgreSQL database, Snowflake database …), null if not known. |
+| LOCATION | `host/database`, only the host if there is no database name (e.g. Exasol), null if neither is known. |
+| IO_TYPE | `read`, `write` or `create`. |
+
+All names are in lower case. A table written and created by the same job gets two rows.
+Which components are analysed and how host, database and schema are found is described in the [README](../README.md#host-database-and-schema).
+
+### JOB_CHAIN
+
+| Column | Description |
+|---|---|
+| PARENT_JOB | The job containing the tRunJob. |
+| CHILD_JOB | The job called by the tRunJob. |
+
+Only direct calls are delivered. Because every job is analysed, the whole chain is the set of all rows
+(parent → child → grandchild …).
+
+## Return values
+
+| Name | Description |
+|---|---|
+| NB_JOBS | Number of analysed jobs. |
+| TABLES_NB_LINE | Number of rows in the flow TABLES. |
+| JOB_CHAIN_NB_LINE | Number of rows in the flow JOB_CHAIN. |
+| NB_ERRORS | Number of jobs that could not be analysed (only with Die on error unchecked). |
+| ERROR_MESSAGE | The error message(s). |
