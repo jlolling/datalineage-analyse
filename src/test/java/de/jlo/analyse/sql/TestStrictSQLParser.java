@@ -1743,4 +1743,24 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testPostgresMerge() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("public");
+		p.parseScriptFromCode("MERGE INTO core.orders t USING stage.orders s ON t.id = s.id\n"
+				+ "  WHEN MATCHED AND s.deleted THEN DELETE WHEN MATCHED THEN UPDATE SET amount = s.amount\n"
+				+ "  WHEN NOT MATCHED THEN INSERT (id, amount) VALUES (s.id, s.amount);\n"
+				+ "merge into core.customers as t using (select c.id, c.name from stage.cust c join core.regions r on r.id = c.rid) as s on t.id = s.id when matched then update set name = s.name;\n"
+				+ "MERGE INTO t3 USING s3 ON t3.id = s3.id WHEN MATCHED THEN DO NOTHING WHEN NOT MATCHED THEN DO NOTHING;\n"
+				+ "MERGE INTO t4 USING s4 ON t4.id = s4.id WHEN NOT MATCHED THEN INSERT DEFAULT VALUES;\n"
+				+ "MERGE INTO t5 USING s5 ON t5.id = s5.id WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED BY TARGET THEN INSERT VALUES (s5.id);\n"
+				+ "MERGE INTO t6 USING s6 ON t6.id = s6.id WHEN MATCHED THEN UPDATE SET a = s6.a RETURNING merge_action(), t6.*;\n"
+				+ "WITH src AS (SELECT * FROM stage.s7) MERGE INTO t7 USING src ON t7.id = src.id WHEN MATCHED THEN UPDATE SET a = src.a;\n"
+				+ "MERGE INTO ONLY t8 USING s8 ON t8.id = s8.id WHEN NOT MATCHED THEN INSERT (id) OVERRIDING SYSTEM VALUE VALUES (s8.id);\n"
+				+ "MERGE INTO t9 USING s9 ON t9.id = s9.id WHEN MATCHED THEN UPDATE SET a = (SELECT max(b) FROM s10 WHERE s10.id = s9.id), j = s9.j::jsonb");
+		assertEquals("[core.orders, core.customers, public.t3, public.t4, public.t5, public.t6, public.t7, public.t8, public.t9]", p.getTablesWritten().toString());
+		assertEquals("[stage.orders, stage.cust, core.regions, public.s3, public.s4, public.s5, public.s6, stage.s7, public.s8, public.s9, public.s10]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }
