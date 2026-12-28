@@ -40,6 +40,11 @@ public class StrictSQLParser {
 	private static final Pattern CREATE_TABLE_LIKE_PATTERN = Pattern.compile("^create\\s+(?:or\\s+replace\\s+)?(?:(?:global\\s+|local\\s+)?(temp|temporary)\\s+)?table\\s+(?:if\\s+not\\s+exists\\s+)?([^\\s(]+)\\s*\\(?\\s*like\\s+([^\\s,;)]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CTAS_DATA_CLAUSE = Pattern.compile("\\s+(with\\s+(no\\s+)?data|definition\\s+only)\\s*;?\\s*$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CTAS_PATTERN = Pattern.compile("^create\\s+.*?\\btable\\s+.*?\\bas\\s*\\(?\\s*(?:select|with)\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern INSERT_DIRECTORY_PATTERN = Pattern.compile("\\binsert\\s+overwrite\\s+(?:local\\s+)?directory\\s+'[^']*'.*?(?=\\bselect\\b)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern INSERT_OVERWRITE_PATTERN = Pattern.compile("\\binsert\\s+(?:overwrite\\s+(?:into\\s+)?(?:table\\s+)?|into\\s+table\\s+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern INSERT_PARTITION_PATTERN = Pattern.compile("(\\binsert\\s+into\\s+[^\\s(]+)\\s+partition\\s*\\([^)]*\\)(?:\\s+if\\s+not\\s+exists)?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MULTI_INSERT_PATTERN = Pattern.compile("^from\\s+(.+?)\\s+insert\\s+(?:overwrite|into)\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern MULTI_INSERT_TARGET_PATTERN = Pattern.compile("\\binsert\\s+(?:overwrite\\s+(?:into\\s+)?|into\\s+)(?:table\\s+)?([^\\s(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -251,6 +256,7 @@ public class StrictSQLParser {
 		if (CTAS_DATA_CLAUSE.matcher(sql).find()) {
 			sql = removeCtasDataClause(sql);
 		}
+		sql = normalizeInsertOverwrite(sql);
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
@@ -303,6 +309,48 @@ public class StrictSQLParser {
 	}
 
 	/**
+	 * Hive, Spark, Databricks, Snowflake: INSERT OVERWRITE [INTO] [TABLE] t [PARTITION (...) [IF NOT EXISTS]] and
+	 * INSERT INTO TABLE t become INSERT INTO t, which JSqlParser knows. INSERT OVERWRITE [LOCAL] DIRECTORY '...'
+	 * writes a file: only its select remains.
+	 */
+	static String normalizeInsertOverwrite(String sql) {
+		String result = INSERT_DIRECTORY_PATTERN.matcher(sql).replaceAll("");
+		result = INSERT_OVERWRITE_PATTERN.matcher(result).replaceAll("INSERT INTO ");
+		result = INSERT_PARTITION_PATTERN.matcher(result).replaceAll("$1");
+		return result;
+	}
+
+	/**
+	 * Hive multi insert: FROM source INSERT OVERWRITE TABLE t1 SELECT ... INSERT INTO TABLE t2 SELECT ...
+	 * The targets are written, the tables of the FROM clause are read.
+	 * @return true if the statement is a multi insert
+	 */
+	private boolean analyseMultiInsert(String sql) throws Exception {
+		String code = SimpleSQLParser.removeAllComments(sql).trim();
+		Matcher m = MULTI_INSERT_PATTERN.matcher(code);
+		if (m.find() == false) {
+			return false;
+		}
+		StrictSQLParser source = createNestedParser(defaultSchema);
+		try {
+			source.parseStatementFromCode("select * from " + m.group(1));
+		} catch (Exception e) {
+			// the fallback of the nested parser has found the tables
+		}
+		for (String name : source.getTablesRead()) {
+			addTable(listInputTables, name);
+		}
+		Matcher t = MULTI_INSERT_TARGET_PATTERN.matcher(code);
+		while (t.find()) {
+			String name = t.group(1);
+			if (name.equalsIgnoreCase("directory") == false && name.equalsIgnoreCase("local") == false) {
+				addTable(listOutputTables, getFullQualifiedName(name));
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * CREATE TABLE ... AS SELECT ... [WITH [NO] DATA | DEFINITION ONLY] (PostgreSQL, DB2, Exasol, Redshift):
 	 * removes the clause JSqlParser does not know and remembers if the table is filled.
 	 */
@@ -339,6 +387,11 @@ public class StrictSQLParser {
 			return;
 		}
 		sql = removeCtasDataClause(sql);
+		if (analyseMultiInsert(sql)) {
+			parsedSQLCode = sql;
+			return;
+		}
+		sql = normalizeInsertOverwrite(sql);
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(

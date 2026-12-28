@@ -1494,4 +1494,54 @@ public class TestStrictSQLParser {
 		assertTrue(p.getTablesWritten().isEmpty());
 	}
 
+	@Test
+	public void testInsertOverwrite() throws Exception {
+		StrictSQLParser p = parse("INSERT OVERWRITE TABLE t1 SELECT a FROM s1;\n"
+				+ "insert overwrite table db.t2 partition (dt='2024-01-01') select a from s2 join s3 on s2.id = s3.id;\n"
+				+ "INSERT OVERWRITE INTO t3 SELECT * FROM s4;\n"
+				+ "INSERT OVERWRITE t4 SELECT * FROM s5;\n"
+				+ "insert overwrite t5 (a, b) select a, b from s6;\n"
+				+ "INSERT INTO TABLE t11 SELECT * FROM s11;\n"
+				+ "with c as (select * from s12) insert overwrite table t12 select * from c;\n"
+				+ "INSERT OVERWRITE TABLE t13 PARTITION (dt) IF NOT EXISTS SELECT a, dt FROM s13");
+		assertEquals("[dflt.t1, db.t2, dflt.t3, dflt.t4, dflt.t5, dflt.t11, dflt.t12, dflt.t13]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1, dflt.s2, dflt.s3, dflt.s4, dflt.s5, dflt.s6, dflt.s11, dflt.s12, dflt.s13]", p.getTablesRead().toString());
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testInsertOverwriteDirectoryAndMultiInsert() throws Exception {
+		StrictSQLParser p = parse("INSERT OVERWRITE LOCAL DIRECTORY '/tmp/out' ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' SELECT * FROM s7;\n"
+				+ "INSERT OVERWRITE DIRECTORY 's3://b/x' STORED AS PARQUET SELECT * FROM s8;\n"
+				+ "FROM s9 x JOIN s10 y ON x.id = y.id\nINSERT OVERWRITE TABLE t9 SELECT x.a\nINSERT INTO TABLE t10 PARTITION (dt='1') SELECT y.b");
+		// a directory is a file: only the tables read
+		assertEquals("[dflt.s7, dflt.s8, dflt.s9, dflt.s10]", p.getTablesRead().toString());
+		assertEquals("[dflt.t9, dflt.t10]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testInsertIgnoreVariants() throws Exception {
+		StrictSQLParser p = parse("INSERT IGNORE INTO t1 SELECT a FROM s1;\n"
+				+ "insert ignore into db.t2 (a, b) values (1, 2);\n"
+				+ "INSERT IGNORE t3 SELECT * FROM s3;\n"
+				+ "INSERT LOW_PRIORITY IGNORE INTO t4 SELECT * FROM s4;\n"
+				+ "insert ignore into t5 select * from s5 on duplicate key update a = values(a);\n"
+				+ "INSERT IGNORE INTO t6 SET a = 1;\n"
+				+ "INSERT IGNORE INTO t9 PARTITION (p1) SELECT * FROM s9");
+		assertEquals("[dflt.t1, db.t2, dflt.t3, dflt.t4, dflt.t5, dflt.t6, dflt.t9]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1, dflt.s3, dflt.s4, dflt.s5, dflt.s9]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testInsertIgnoreFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("INSERT IGNORE INTO t1 SELECT a FROM s1 %%%");
+		assertEquals("[dflt.t1]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1]", p.getTablesRead().toString());
+	}
+
 }
