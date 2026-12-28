@@ -232,4 +232,44 @@
     <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;S4&quot;"/>
     <elementParameter field="TEXT" name="TABLE" value="&quot;T_SF2&quot;"/>
   </node>
+  <node componentName="tDBTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBTableTransfer_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_SOURCE" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="CONNECTION_TARGET" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="USE_QUERY" value="false"/>
+    <elementParameter field="TEXT" name="SOURCE_QUERY" value="&quot;select * from ignored_q&quot;"/>
+    <elementParameter field="TEXT" name="SOURCE_TABLE" value="&quot;src_tab&quot;"/>
+    <elementParameter field="TEXT" name="TARGET_TABLE" value="&quot;tgt_tab&quot;"/>
+    <elementParameter field="TEXT" name="BACKUP_DATA" value="false"/>
+    <elementParameter field="TEXT" name="BACKUP_DATA_ONLY" value="true"/>
+  </node>
+  <node componentName="tDBTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBTableTransfer_2"/>
+    <elementParameter field="TEXT" name="CONNECTION_SOURCE" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="CONNECTION_TARGET" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="USE_QUERY" value="true"/>
+    <elementParameter field="TEXT" name="SOURCE_QUERY" value="&quot;select * from core.q_src&quot;"/>
+    <elementParameter field="TEXT" name="SOURCE_TABLE" value="&quot;ignored_t&quot;"/>
+    <elementParameter field="TEXT" name="TARGET_TABLE" value="&quot;ignored_target&quot;"/>
+    <elementParameter field="TEXT" name="BACKUP_DATA" value="true"/>
+    <elementParameter field="TEXT" name="BACKUP_DATA_ONLY" value="true"/>
+  </node>
+  <node componentName="tDBTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBTableTransfer_3"/>
+    <elementParameter field="TEXT" name="CONNECTION_SOURCE" value="tDBConnection_4"/>
+    <elementParameter field="TEXT" name="CONNECTION_TARGET" value="tDBConnection_3"/>
+    <elementParameter field="TEXT" name="USE_QUERY" value="false"/>
+    <elementParameter field="TEXT" name="SOURCE_QUERY" value="&quot;select * from ignored_q2&quot;"/>
+    <elementParameter field="TEXT" name="SOURCE_TABLE" value="&quot;old_src&quot;"/>
+    <elementParameter field="TEXT" name="TARGET_TABLE" value="&quot;old_tgt&quot;"/>
+    <elementParameter field="TEXT" name="BACKUP_DATA" value="true"/>
+    <elementParameter field="TEXT" name="BACKUP_DATA_ONLY" value="false"/>
+  </node>
+  <node componentName="tMysqlTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tMysqlTableTransfer_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_SOURCE" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_TARGET" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="SOURCE_QUERY" value="&quot;select * from legacy_q&quot;"/>
+    <elementParameter field="TEXT" name="TARGET_TABLE" value="&quot;legacy_t&quot;"/>
+  </node>
 </talendfile:ProcessType>

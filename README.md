@@ -160,6 +160,8 @@ Which parameters are read is configured per component in `src/main/resources/tab
 
 tCreateTable is supported for Oracle, MS SQL Server, MySQL, Exasol, DB2, PostgreSQL, Redshift and Snowflake (its parameter Database type decides which connection is used). tSnowflakeOutput also lists its table as created if the table action creates it. With other database types the created table is listed without host and database.
 
+The TableTransfer components (tMysqlTableTransfer, tPostgresqlTableTransfer and tDBTableTransfer for all other databases) read the source query only with *Use query*, otherwise the source table, and write no target table in backup only mode.
+
 Components without `DB_TYPE` (generic tDB components, SAP RFC, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
 
 Context variables without a value become `%`.

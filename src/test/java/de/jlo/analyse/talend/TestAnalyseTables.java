@@ -301,8 +301,36 @@ public class TestAnalyseTables {
 		// Exasol: no database
 		assertContains(out, "10.0.0.11..13", null, "stage.t1");
 		assertContains(in, "exahost", null, "dwh.dim_x");
-		assertEquals("Number read tables wrong", 12, in.size());
-		assertEquals("Number written tables wrong", 8, out.size());
+		assertEquals("Number read tables wrong", 16, in.size());
+		assertEquals("Number written tables wrong", 11, out.size());
+	}
+
+	@Test
+	public void testAnalyseTableTransferUseQuery() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		Job testJob = project.getLatestJob("test_db_types");
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		List<DatabaseTable> in = a.getListInputTables();
+		List<DatabaseTable> out = a.getListOutputTables();
+		// USE_QUERY false: the source table, not the query
+		assertContains(in, "pghost", "dwh", "public.src_tab");
+		assertContains(out, "mysqlhost", "shop", "tgt_tab");
+		// USE_QUERY true: the query, not the source table; backup only: no target table
+		assertContains(in, "pghost", "dwh", "core.q_src");
+		// backup with target table (not backup only), connections of other database types
+		assertContains(in, "db2host", "sample", "db2inst1.old_src");
+		assertContains(out, "sqlhost", "sales", "dbo.old_tgt");
+		// older version without USE_QUERY: the query is used
+		assertContains(in, "mysqlhost", "shop", "legacy_q");
+		assertContains(out, "mysqlhost", "shop", "legacy_t");
+		for (DatabaseTable t : in) {
+			assertFalse("hidden value used: " + t, t.getTableName().contains("ignored"));
+		}
+		for (DatabaseTable t : out) {
+			assertFalse("hidden value used: " + t, t.getTableName().contains("ignored"));
+		}
 	}
 
 	@Test

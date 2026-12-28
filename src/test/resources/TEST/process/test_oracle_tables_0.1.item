@@ -54,8 +54,9 @@
     <elementParameter field="TEXT" name="USER" value="&quot;stage_user&quot;"/>
     <elementParameter field="MEMO_SQL" name="QUERY" value="&quot;insert into T_LOAD select * from IMPORT.T_RAW&quot;"/>
   </node>
-  <node componentName="tOracleTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="300" posY="400">
-    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleTableTransfer_1"/>
+  <node componentName="tDBTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="300" posY="400">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBTableTransfer_1"/>
+    <elementParameter field="CHECK" name="USE_QUERY" value="true"/>
     <elementParameter field="COMPONENT_LIST" name="CONNECTION_SOURCE" value="tOracleConnection_1"/>
     <elementParameter field="COMPONENT_LIST" name="CONNECTION_TARGET" value="tOracleConnection_2"/>
     <elementParameter field="MEMO_SQL" name="SOURCE_QUERY" value="&quot;select * from BONUS&quot;"/>

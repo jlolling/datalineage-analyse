@@ -129,7 +129,9 @@ public class AnalyseTables {
 	
 	/**
 	 * Like getProperty but returns null if the condition key_IF or key_IF_NOT is not met.
-	 * A condition is a parameter (true if its value is true) or parameter=value1|value2 (true if the value is one of them).
+	 * A condition with a parameter the component does not have decides nothing.
+	 * A condition is a parameter (true if its value is true) or parameter=value1|value2 (true if the value is one of them),
+	 * several conditions can be combined with " and ".
 	 * Several parameter names can be given separated by comma as everywhere (the first with a value is used).
 	 */
 	private String getActiveProperty(Component c, String key) throws Exception {
@@ -138,17 +140,34 @@ public class AnalyseTables {
 			return null;
 		}
 		String condition = getProperty(c, key + "_IF");
-		if (condition != null && isConditionMet(c, condition) == false) {
+		if (condition != null && Boolean.FALSE.equals(isConditionMet(c, condition))) {
 			return null;
 		}
 		condition = getProperty(c, key + "_IF_NOT");
-		if (condition != null && isConditionMet(c, condition)) {
+		if (condition != null && Boolean.TRUE.equals(isConditionMet(c, condition))) {
 			return null;
 		}
 		return attrName;
 	}
 	
-	private boolean isConditionMet(Component c, String condition) throws Exception {
+	/**
+	 * @return true or false, null if a parameter of the condition does not exist (older component versions):
+	 * then the condition decides nothing
+	 */
+	private Boolean isConditionMet(Component c, String condition) throws Exception {
+		// all parts combined with " and " must be met
+		String[] parts = condition.split("\\s+(?i:and)\\s+");
+		if (parts.length > 1) {
+			boolean result = true;
+			for (String part : parts) {
+				Boolean met = isConditionMet(c, part.trim());
+				if (met == null) {
+					return null;
+				}
+				result = result && met;
+			}
+			return result;
+		}
 		String param = condition;
 		String[] expectedValues = new String[] {"true"};
 		int pos = condition.indexOf('=');
@@ -158,7 +177,7 @@ public class AnalyseTables {
 		}
 		String value = c.getComponentValueByName(param);
 		if (value == null) {
-			return false;
+			return null;
 		}
 		value = value.replace("\"", "").trim();
 		for (String expected : expectedValues) {
