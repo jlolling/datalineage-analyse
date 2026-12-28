@@ -14,7 +14,7 @@ public class TestTableauWorkbook {
 	@Test
 	public void testRetrieveTableFromQueries() throws Exception {
 		String resource = "/Merchant_Report.twb";
-		String path = "/temp" + resource;
+		String path = "/tmp" + resource;
 		TestUtil.saveResourceAsFile(resource, path);
 		TableauWorkbook tb = new TableauWorkbook(path);
 		tb.parseWorkbook();
@@ -28,7 +28,7 @@ public class TestTableauWorkbook {
 	@Test
 	public void testRetrieveTableDirect() throws Exception {
 		String resource = "/KCD-MPETest.twb";
-		String path = "/temp" + resource;
+		String path = "/tmp" + resource;
 		TestUtil.saveResourceAsFile(resource, path);
 		TableauWorkbook tb = new TableauWorkbook(path);
 		tb.parseWorkbook();
@@ -42,7 +42,7 @@ public class TestTableauWorkbook {
 	@Test
 	public void testRetrieveTableDirect2() throws Exception {
 		String resource = "/Report_with_table.twb";
-		String path = "/temp" + resource;
+		String path = "/tmp" + resource;
 		TestUtil.saveResourceAsFile(resource, path);
 		TableauWorkbook tb = new TableauWorkbook(path);
 		tb.parseWorkbook();
@@ -56,7 +56,7 @@ public class TestTableauWorkbook {
 	@Test
 	public void testRetrieveDatasources() throws Exception {
 		String resource = "/test_workbook_with_datasource.twb";
-		String path = "/temp" + resource;
+		String path = "/tmp" + resource;
 		TestUtil.saveResourceAsFile(resource, path);
 		TableauWorkbook tb = new TableauWorkbook(path);
 		tb.parseWorkbook();
@@ -70,7 +70,7 @@ public class TestTableauWorkbook {
 	@Test
 	public void testRetrieveDatasourcesOtherInstance() throws Exception {
 		String resource = "/test_workbook_other_instance_with_ds.twb";
-		String path = "/temp" + resource;
+		String path = "/tmp" + resource;
 		TestUtil.saveResourceAsFile(resource, path);
 		TableauWorkbook tb = new TableauWorkbook(path);
 		tb.parseWorkbook();

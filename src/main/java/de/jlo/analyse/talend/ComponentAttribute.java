@@ -66,6 +66,8 @@ public class ComponentAttribute {
 	public void setJsonPath(String jsonPath) {
 		if (jsonPath != null && jsonPath.trim().isEmpty() == false) {
 			this.jsonPath = jsonPath;
+		} else {
+			this.jsonPath = null;
 		}
 	}
 

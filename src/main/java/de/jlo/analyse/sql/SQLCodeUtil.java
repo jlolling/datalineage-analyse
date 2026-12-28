@@ -164,7 +164,7 @@ public class SQLCodeUtil {
 		String line = null;
 		StringBuilder sb = new StringBuilder();
 		while ((line = r.readLine()) != null) {
-			line = RegexUtil.replaceByRegexGroups(line, "(into\\s{1,}@[a-z0-9_]{1,}\\s{0,},{0,1}\\s{0,}[@a-z0-9_]{0,}\\s{0,},{0,1}\\s{0,}[@a-z0-9_]{0,})", "");
+			line = RegexUtil.replaceByRegexGroups(line, "(into\\s+@[a-z0-9_]+(?:\\s*,\\s*@[a-z0-9_]+)*)", "");
 			sb.append(line);
 			sb.append("\n");
 		}

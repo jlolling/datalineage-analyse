@@ -14,7 +14,7 @@ public class TestTableDatasource {
 	@Test
 	public void testCollectTable() throws Exception {
 		String resource = "/orders_data.tds";
-		String path = "/temp" + resource;
+		String path = "/tmp" + resource;
 		TestUtil.saveResourceAsFile(resource, path);
 		TableauDatasource ds = new TableauDatasource(path);
 		ds.parseDatasource();

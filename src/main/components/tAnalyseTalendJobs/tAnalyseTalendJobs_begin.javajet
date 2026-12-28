@@ -1,0 +1,80 @@
+<%@ jet 
+	imports="
+		org.talend.core.model.process.INode 
+		org.talend.core.model.process.ElementParameterParser  
+		org.talend.core.model.process.IConnection
+		org.talend.core.model.process.IConnectionCategory
+		org.talend.designer.codegen.config.CodeGeneratorArgument
+		java.util.List
+	" 
+%>
+<% 
+	CodeGeneratorArgument codeGenArgument = (CodeGeneratorArgument) argument;
+	INode node = (INode) codeGenArgument.getArgument();
+	String cid = node.getUniqueName();
+	String projectDir = ElementParameterParser.getValue(node, "__PROJECT_DIR__");
+	String defaultContext = ElementParameterParser.getValue(node, "__DEFAULT_CONTEXT__");
+	boolean dieOnError = "true".equals(ElementParameterParser.getValue(node, "__DIE_ON_ERROR__"));
+	String jobNamePattern = ElementParameterParser.getValue(node, "__JOB_NAME_PATTERN__");
+	String connTablesName = null;
+	List<? extends IConnection> connsTables = node.getOutgoingConnections("TABLES");
+	if (connsTables != null && connsTables.size() > 0) {
+		IConnection connTemp = connsTables.get(0);
+		if (connTemp.getLineStyle().hasConnectionCategory(IConnectionCategory.DATA)) {
+			connTablesName = connTemp.getName();
+		}
+	}
+	String connJobChainName = null;
+	List<? extends IConnection> connsJobChain = node.getOutgoingConnections("JOB_CHAIN");
+	if (connsJobChain != null && connsJobChain.size() > 0) {
+		IConnection connTemp = connsJobChain.get(0);
+		if (connTemp.getLineStyle().hasConnectionCategory(IConnectionCategory.DATA)) {
+			connJobChainName = connTemp.getName();
+		}
+	}
+%>
+	de.jlo.analyse.talend.AnalyseProject <%=cid%> = new de.jlo.analyse.talend.AnalyseProject(<%=projectDir%>);
+<%	if (defaultContext != null && defaultContext.trim().isEmpty() == false) { %>
+	<%=cid%>.setDefaultContext(<%=defaultContext%>);
+<%	} %>
+<%	if (jobNamePattern != null && jobNamePattern.trim().isEmpty() == false) { %>
+	<%=cid%>.setJobNamePattern(<%=jobNamePattern%>);
+<%	} %>
+	<%=cid%>.setDieOnError(<%=dieOnError%>);
+	try {
+		<%=cid%>.analyse();
+	} catch (Exception e) {
+		globalMap.put("<%=cid%>_ERROR_MESSAGE", e.getMessage());
+		throw e;
+	}
+	globalMap.put("<%=cid%>_NB_JOBS", <%=cid%>.getCountJobs());
+	globalMap.put("<%=cid%>_NB_ERRORS", <%=cid%>.getErrors().size());
+	if (<%=cid%>.getErrorMessage() != null) {
+		globalMap.put("<%=cid%>_ERROR_MESSAGE", <%=cid%>.getErrorMessage());
+	}
+	int countTables_<%=cid%> = 0;
+	int countJobChain_<%=cid%> = 0;
+	while (<%=cid%>.next()) {
+<%	if (connTablesName != null) { %>
+		if (<%=cid%>.hasCurrentTable()) {
+			<%=connTablesName%> = new <%=connTablesName%>Struct();
+			<%=connTablesName%>.JOB_NAME = <%=cid%>.getCurrentTable().getJobName();
+			<%=connTablesName%>.TABLE_NAME = <%=cid%>.getCurrentTable().getTableName();
+			<%=connTablesName%>.DATABASE = <%=cid%>.getCurrentTable().getDatabase();
+			<%=connTablesName%>.LOCATION = <%=cid%>.getCurrentTable().getLocation();
+			<%=connTablesName%>.IO_TYPE = <%=cid%>.getCurrentTable().getIoType();
+			countTables_<%=cid%>++;
+		} else {
+			<%=connTablesName%> = null;
+		}
+<%	} %>
+<%	if (connJobChainName != null) { %>
+		if (<%=cid%>.hasCurrentJobChain()) {
+			<%=connJobChainName%> = new <%=connJobChainName%>Struct();
+			<%=connJobChainName%>.PARENT_JOB = <%=cid%>.getCurrentJobChain().getParentJob();
+			<%=connJobChainName%>.CHILD_JOB = <%=cid%>.getCurrentJobChain().getChildJob();
+			countJobChain_<%=cid%>++;
+		} else {
+			<%=connJobChainName%> = null;
+		}
+<%	} %>

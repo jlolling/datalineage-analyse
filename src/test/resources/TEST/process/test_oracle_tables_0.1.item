@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><talendfile:ProcessType xmlns:talendfile="platform:/resource/org.talend.model/model/TalendFile.xsd" xmlns:xmi="http://www.omg.org/XMI" defaultContext="Default" jobType="Standard" xmi:version="2.0">
+  <context confirmationNeeded="false" hide="false" name="Default">
+    <contextParameter comment="" internalId="_OraCtx000000000000000001" name="ora_host" prompt="ora_host?" promptNeeded="false" repositoryContextId="built-in" type="id_String" value="orahost1"/>
+    <contextParameter comment="" internalId="_OraCtx000000000000000002" name="ora_sid" prompt="ora_sid?" promptNeeded="false" repositoryContextId="built-in" type="id_String" value="ORCL"/>
+    <contextParameter comment="" internalId="_OraCtx000000000000000003" name="ora_user" prompt="ora_user?" promptNeeded="false" repositoryContextId="built-in" type="id_String" value="SCOTT"/>
+  </context>
+  <!-- SID connection, schema empty: the schema is the user. RAC_URL and LOCAL_SERVICE_NAME are hidden and must be ignored -->
+  <node componentName="tOracleConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleConnection_1"/>
+    <elementParameter field="CLOSED_LIST" name="CONNECTION_TYPE" value="ORACLE_SID"/>
+    <elementParameter field="TEXT" name="RAC_URL" value="&quot;jdbc:oracle:thin:@wronghost:1521/WRONGDB&quot;"/>
+    <elementParameter field="TEXT" name="HOST" value="context.ora_host"/>
+    <elementParameter field="TEXT" name="PORT" value="&quot;1521&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="context.ora_sid"/>
+    <elementParameter field="TEXT" name="LOCAL_SERVICE_NAME" value="&quot;WRONG_TNS&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="context.ora_user"/>
+  </node>
+  <!-- Custom URL (RAC) with DESCRIPTION, HOST and DBNAME are hidden and must be ignored -->
+  <node componentName="tOracleConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="200">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleConnection_2"/>
+    <elementParameter field="CLOSED_LIST" name="CONNECTION_TYPE" value="ORACLE_RAC"/>
+    <elementParameter field="TEXT" name="RAC_URL" value="&quot;jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=orarac)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=DWH)))&quot;"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;WRONGDB&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;DWH_CORE&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;etl_user&quot;"/>
+  </node>
+  <node componentName="tOracleInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="300" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleInput_1"/>
+    <elementParameter field="CHECK" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="COMPONENT_LIST" name="CONNECTION" value="tOracleConnection_1"/>
+    <elementParameter field="CLOSED_LIST" name="CONNECTION_TYPE" value="ORACLE_SID"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;WRONGDB&quot;"/>
+    <elementParameter field="MEMO_SQL" name="QUERY" value="&quot;select e.ENAME, d.DNAME from EMP e join HR.DEPT d on d.DEPTNO = e.DEPTNO&quot;"/>
+  </node>
+  <node componentName="tOracleOutput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="500" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleOutput_1"/>
+    <elementParameter field="CHECK" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="COMPONENT_LIST" name="CONNECTION" value="tOracleConnection_2"/>
+    <elementParameter field="DBTABLE" name="TABLE" value="&quot;FACT_SALES&quot;"/>
+  </node>
+  <!-- own connection with OCI: only the TNS alias is known, HOST and DBNAME are hidden -->
+  <node componentName="tOracleRow" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="300" posY="300">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tOracleRow_1"/>
+    <elementParameter field="CHECK" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="COMPONENT_LIST" name="CONNECTION" value=""/>
+    <elementParameter field="CLOSED_LIST" name="CONNECTION_TYPE" value="ORACLE_OCI"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;WRONGDB&quot;"/>
+    <elementParameter field="TEXT" name="LOCAL_SERVICE_NAME" value="&quot;TNS_STAGE&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;STAGE&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;stage_user&quot;"/>
+    <elementParameter field="MEMO_SQL" name="QUERY" value="&quot;insert into T_LOAD select * from IMPORT.T_RAW&quot;"/>
+  </node>
+  <node componentName="tDBTableTransfer" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="300" posY="400">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBTableTransfer_1"/>
+    <elementParameter field="CHECK" name="USE_QUERY" value="true"/>
+    <elementParameter field="COMPONENT_LIST" name="CONNECTION_SOURCE" value="tOracleConnection_1"/>
+    <elementParameter field="COMPONENT_LIST" name="CONNECTION_TARGET" value="tOracleConnection_2"/>
+    <elementParameter field="MEMO_SQL" name="SOURCE_QUERY" value="&quot;select * from BONUS&quot;"/>
+    <elementParameter field="TEXT" name="TARGET_TABLE" value="&quot;DIM_BONUS&quot;"/>
+  </node>
+</talendfile:ProcessType>

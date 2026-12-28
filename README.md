@@ -4,6 +4,14 @@ This library contains analyse features for
 * SQL Scripts
 * Tableau workbooks and datasources
 
+# Talend component tAnalyseTalendJobs
+The component analyses all jobs of a project folder and delivers two flows:
+TABLES (JOB_NAME, TABLE_NAME, DATABASE, LOCATION, IO_TYPE read/write/create/drop) and JOB_CHAIN (PARENT_JOB, CHILD_JOB).
+See [doc/tAnalyseTalendJobs.md](doc/tAnalyseTalendJobs.md).
+`mvn clean install` builds it and copies it into the Studio custom component folder (`custom_component_folder` in `~/.m2/settings.xml`).
+
+The examples below use the library directly in tJava/tJavaFlex. The library jar with all dependencies is `jlo-talend-analyse-<version>-all.jar`.
+
 # Analysing Talend Jobs
 ## Initialize Project
 The first thing to do is to initialize a Project object by the Talend project root folder (where the file talend.project is located).
@@ -106,6 +114,7 @@ The database and also the db schema name is part of the table name.
 ```
 read.table_name = table.getTableName();
 read.database_host = table.getDatabaseHost();
+read.database_name = table.getDatabaseName(); // null if the database is part of the table name (see below)
 ```
 ### Get the tables written
 In a tJavaFlex add this to the Start part:
@@ -120,6 +129,7 @@ The database and also the db schema name is part of the table name.
 ```
 write.table_name = table.getTableName();
 write.database_host = table.getDatabaseHost();
+write.database_name = table.getDatabaseName(); // null if the database is part of the table name (see below)
 ```
 ### Get the tables created/dropped
 In a tJavaFlex add this to the Start part:
@@ -134,4 +144,32 @@ The database and also the db schema name is part of the table name.
 ```
 create.table_name = table.getTableName();
 create.database_host = table.getDatabaseHost();
+create.database_name = table.getDatabaseName(); // null if the database is part of the table name (see below)
 ```
+
+### Host, database and schema
+`DatabaseTable` has three parts: `getDatabaseHost()` (without port), `getDatabaseName()` and `getTableName()` (schema.table if the schema is known).
+`toString()` gives `host/database:schema.table`. All names are in lower case, so the same table written differently in jobs is one table.
+
+The location is taken from the component or, if it uses an existing connection, from the connection component.
+Which parameters are read is configured per component in `src/main/resources/table-components.properties` (`DB_TYPE`).
+
+| Database | Database name | Default schema (table name without schema) |
+|---|---|---|
+| Oracle | SID/service name (Host and Database), OCI: local service name (no host), Custom (RAC) and Wallet: from the JDBC URL | Schema, else the user |
+| MySQL, MariaDB | Database; in `db.table` the first part is the database | none (table name without schema) |
+| PostgreSQL | Database; in `db.schema.table` the first part | Schema, else `public` |
+| MS SQL Server | Database; in `db.schema.table` the first part | Schema, else `dbo` |
+| DB2 | Database | Table schema, else the user |
+| Amazon Redshift | Database; in `db.schema.table` the first part | Schema, else `public` |
+| Snowflake | Database (the host is the account) | Schema |
+| Exasol | none (Exasol has no database names) | Schema |
+| JDBC (tJDBC, JDBC component kit) | from the JDBC URL (oracle, mysql, mariadb, postgresql, redshift, sqlserver, jtds, db2, exa, sap (HANA), snowflake and other `jdbc:x://host:port/database` URLs) | from the URL (e.g. `currentSchema`), else as above |
+
+tCreateTable is supported for Oracle, MS SQL Server, MySQL, Exasol, DB2, PostgreSQL, Redshift and Snowflake (its parameter Database type decides which connection is used). The output and bulk components (tOracleOutput, tMysqlOutput, tPostgresqlOutput, tMSSqlOutput, tDB2Output, tExasolOutput, tRedshiftOutput, tSnowflakeOutput, the BulkExec and OutputBulkExec components of Oracle, MySQL, PostgreSQL, MS SQL Server and Redshift, tExasolBulkExec) write their table and also list it as created if the action on table creates it (Create table, Create table if does not exist, Drop and create table, Drop table if exists and create), but not with parallel execution, which hides the action on table. CREATE TABLE t LIKE s (MySQL, Exasol, DB2, Snowflake; PostgreSQL `CREATE TABLE t (LIKE s ...)`) lists t as created, s is not read (only its structure is copied). DB2 MERGE (also ELSE IGNORE, SIGNAL SQLSTATE, USING TABLE (select ...), SET (a, b) = (...)) writes the target and reads the source tables. PostgreSQL MERGE (also DO NOTHING, INTO ONLY, OVERRIDING SYSTEM VALUE, NOT MATCHED BY SOURCE, RETURNING) writes the target. MS SQL Server MERGE (also without INTO, with TOP, WITH (HOLDLOCK), WHEN NOT MATCHED BY TARGET / BY SOURCE, INSERT DEFAULT VALUES, OPTION) writes the target, an OUTPUT ... INTO table is written too; temporary tables (`#t`) are never listed. Oracle INSERT ALL / INSERT FIRST (also with WHEN ... THEN and ELSE) writes all target tables and reads the tables of its query. Redshift COPY t FROM 's3://...' (also DynamoDB, manifest, PostgreSQL COPY t FROM STDIN or a file) writes the table, not with NOLOAD (only checks the files); PostgreSQL COPY t TO and COPY (select ...) TO read the tables. Redshift UNLOAD ('select ...') TO 's3://...' reads the tables of the query (the target is a file). Snowflake COPY INTO: loading into a table (from a stage, URL or a query on a stage) writes the table (not with VALIDATION_MODE, which only checks the files), unloading to a stage or URL reads the source table or the tables of the query. Snowflake JSON paths (`v:customer.name::string`) and stages (`FROM @stage/path`) are parsed without errors; a stage is a file and no table. MERGE INTO (also Snowflake with several WHEN clauses, AND conditions, DELETE, UPDATE/INSERT ALL BY NAME) writes the target, the USING table or query and subqueries in the WHEN clauses are read. PostgreSQL INSERT ... ON CONFLICT ... DO NOTHING / DO UPDATE writes the table, tables of subqueries in DO UPDATE are read. INSERT OVERWRITE (Hive, Spark, Databricks, Snowflake: `INSERT OVERWRITE [INTO] [TABLE] t [PARTITION (...)]`, also `INSERT INTO TABLE t` and the Hive multi insert `FROM s INSERT OVERWRITE TABLE t1 SELECT ... INSERT INTO TABLE t2 SELECT ...`) writes the table; `INSERT OVERWRITE [LOCAL] DIRECTORY` writes a file and lists only the tables read. CREATE TABLE ... AS SELECT lists the table as created and written (only created with WITH NO DATA or DEFINITION ONLY). SELECT ... INTO table (MSSQL, PostgreSQL) lists the table as created and written as well; variables and temporary tables (`#t`, INTO TEMP) are left out. `getListDropTables()` lists the tables dropped: DROP TABLE in SQL (not temporary tables of the script), renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE, MSSQL `EXEC sp_rename 'old', 'new'`: the old name dropped, the new name created) and the actions on table Drop and create / Drop table if exists and create (also tCreateTable), which also list the table as created. tMSSqlBulkExec writes only with the actions Insert and Update (not with Export); tExasolBulkExec importing from a remote database (Exasol, Oracle, JDBC) also reads its source table or own select there: host and database come from the remote host or URL (Oracle: default schema is the remote user); with an existing connection of Exasol only its name is known, the source is listed without host and database. The Exasol statements IMPORT and EXPORT in SQL (e.g. tExasolRow) are analysed too: the table in Exasol is written (IMPORT INTO) or read (EXPORT table or query), the table of the other database (FROM / INTO EXA, ORA or JDBC AT ..., TABLE or STATEMENT, CREATED BY) gets host and database from the AT clause; a connection object name gives no host and database. Imports from and exports to files list only the Exasol table. With other database types the created table is listed without host and database. Table names computed at runtime (e.g. `((String)globalMap.get("name"))`) are listed as written, with host and database of the connection.
+
+The TableTransfer components (tMysqlTableTransfer, tPostgresqlTableTransfer and tDBTableTransfer for all other databases) read the source query only with *Use query*, otherwise the source table, and write no target table in backup only mode.
+
+Components without `DB_TYPE` (generic tDB components, SAP RFC, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
+
+Context variables without a value become `%`.

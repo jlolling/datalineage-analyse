@@ -1,6 +1,7 @@
 package de.jlo.analyse.sql;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -1206,5 +1207,580 @@ public class TestStrictSQLParser {
 		assertEquals("wrong number of read tables", 1, tableList.size());
 	}
 
+
+	@Test
+	public void testNoThreadLeft() throws Exception {
+		// every parse runs in an executor, its thread must end, otherwise a job analysing many queries never ends
+		StrictSQLParser warmUp = new StrictSQLParser();
+		warmUp.parseStatementFromCode("select a from t0");
+		Thread.sleep(200);
+		int before = Thread.activeCount();
+		for (int i = 0; i < 20; i++) {
+			StrictSQLParser p = new StrictSQLParser();
+			p.parseStatementFromCode("insert into t" + i + " select a from s" + i);
+		}
+		Thread.sleep(500);
+		int after = Thread.activeCount();
+		assertTrue("threads before: " + before + " after: " + after, after <= before + 1);
+	}
+
+	private static StrictSQLParser parse(String script) throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseScriptFromCode(script);
+		return p;
+	}
+
+	@Test
+	public void testMerge() throws Exception {
+		StrictSQLParser p = parse("merge into tgt t using src s on (t.id = s.id) when matched then update set t.v = s.v when not matched then insert (id, v) values (s.id, s.v)");
+		assertEquals("[dflt.tgt]", p.getTablesWritten().toString());
+		assertEquals("[dflt.src]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testMergeUsingQuery() throws Exception {
+		StrictSQLParser p = parse("merge into core.tgt t using (select a.id, b.v from s1 a join stage.s2 b on a.id = b.id) s on (t.id = s.id) when matched then update set t.v = s.v");
+		assertEquals("[core.tgt]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1, stage.s2]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testReplaceAndUpsert() throws Exception {
+		StrictSQLParser p = parse("replace into tgt (id) select id from src;\nupsert into tgt2 (id) values (1)");
+		assertEquals("[dflt.tgt, dflt.tgt2]", p.getTablesWritten().toString());
+		assertEquals("[dflt.src]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testTemporaryTablesIgnored() throws Exception {
+		StrictSQLParser p = parse("create temporary table TMP1 as select a from src1;\n"
+				+ "insert into tmp1 select a from src2;\n"
+				+ "insert into tgt select a from Tmp1;\n"
+				+ "create view v1 as select a from tmp1");
+		assertEquals("[dflt.src1, dflt.src2]", p.getTablesRead().toString());
+		assertEquals("[dflt.tgt]", p.getTablesWritten().toString());
+		assertEquals("[dflt.v1]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testFallbackKeepsSchemaAndTarget() throws Exception {
+		StrictSQLParser p = parse("insert into tgt2 select a from src3 where a = %%% ");
+		assertTrue(p.getParserErrorLog() != null);
+		assertEquals("[dflt.src3]", p.getTablesRead().toString());
+		assertEquals("[dflt.tgt2]", p.getTablesWritten().toString());
+	}
+
+	@Test
+	public void testFallbackSelectForUpdateIsNoTarget() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCodeSimple("select a from src5 for update nowait");
+		assertEquals("[src5]", p.getTablesRead().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+	}
+
+	@Test
+	public void testAllStatementsOfOneCall() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCode("insert into t1 select a from s1; insert into t2 select a from s2");
+		assertEquals("[t1, t2]", p.getTablesWritten().toString());
+		assertEquals("[s1, s2]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testAtSignFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCode("select a from s1 where b = @param");
+		assertEquals("[s1]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testResetClearsErrors() throws Exception {
+		StrictSQLParser p = parse("insert into tgt2 select a from src3 where a = %%% ");
+		assertTrue(p.getParserErrorLog() != null);
+		p.reset();
+		assertTrue(p.getParserErrorLog() == null);
+		assertTrue(p.getTablesRead().isEmpty());
+	}
+
+	@Test
+	public void testExasolImportFromOracle() throws Exception {
+		StrictSQLParser p = parse("IMPORT INTO sales (id, v) FROM ORA AT 'orahost:1521/ORCL' USER 'scott' IDENTIFIED BY 'tiger' TABLE emp (id, v)");
+		assertEquals("[dflt.sales]", p.getTablesWritten().toString());
+		assertTrue(p.getTablesRead().isEmpty());
+		assertEquals(1, p.getRemoteTablesRead().size());
+		RemoteTable t = p.getRemoteTablesRead().get(0);
+		assertEquals("ORA", t.getType());
+		assertEquals("orahost:1521/ORCL", t.getConnection());
+		assertEquals("scott", t.getUser());
+		assertEquals("emp", t.getTableName());
+	}
+
+	@Test
+	public void testExasolImportStatement() throws Exception {
+		StrictSQLParser p = parse("IMPORT INTO raw.orders FROM JDBC DRIVER='MySQL' AT 'jdbc:mysql://myhost:3306/shop' USER 'u' IDENTIFIED BY 'p' "
+				+ "STATEMENT 'select o.id from orders o join crm.customers c on c.id = o.cid where o.x = ''A'''");
+		assertEquals("[raw.orders]", p.getTablesWritten().toString());
+		assertEquals(2, p.getRemoteTablesRead().size());
+		assertEquals("orders", p.getRemoteTablesRead().get(0).getTableName());
+		assertEquals("crm.customers", p.getRemoteTablesRead().get(1).getTableName());
+	}
+
+	@Test
+	public void testExasolImportConnectionNameAndFile() throws Exception {
+		StrictSQLParser p = parse("import into t1 from exa at MY_EXA_CONN table other.t2;\nIMPORT INTO t3 FROM LOCAL CSV FILE '/tmp/a.csv' COLUMN SEPARATOR = ';'");
+		assertEquals("[dflt.t1, dflt.t3]", p.getTablesWritten().toString());
+		assertEquals(1, p.getRemoteTablesRead().size());
+		assertTrue(p.getRemoteTablesRead().get(0).isConnectionName());
+		assertEquals("MY_EXA_CONN", p.getRemoteTablesRead().get(0).getConnection());
+	}
+
+	@Test
+	public void testExasolExport() throws Exception {
+		StrictSQLParser p = parse("EXPORT dwh.fact INTO JDBC AT 'jdbc:postgresql://pghost:5432/rep' USER 'r' IDENTIFIED BY 'x' "
+				+ "TABLE rep_fact CREATED BY 'create table rep_fact (id int)' REPLACE;\n"
+				+ "export (select f.id from fact f join dim d on d.id = f.did) into ora at 'orarep:1521/REP' user 'rep' identified by 'x' table rep.f2 truncate;\n"
+				+ "EXPORT t9 INTO EXA AT '10.0.0.1..3:8563' USER 'sys' IDENTIFIED BY 'x' STATEMENT 'insert into target.t9 values (?)';\n"
+				+ "EXPORT t10 INTO LOCAL CSV FILE '/tmp/b.csv'");
+		assertEquals("[dwh.fact, dflt.fact, dflt.dim, dflt.t9, dflt.t10]", p.getTablesRead().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+		assertEquals(3, p.getRemoteTablesWritten().size());
+		assertEquals("rep_fact", p.getRemoteTablesWritten().get(0).getTableName());
+		assertEquals("rep.f2", p.getRemoteTablesWritten().get(1).getTableName());
+		assertEquals("target.t9", p.getRemoteTablesWritten().get(2).getTableName());
+		assertEquals(1, p.getRemoteTablesCreated().size());
+		assertEquals("rep_fact", p.getRemoteTablesCreated().get(0).getTableName());
+	}
+
+	@Test
+	public void testDropTable() throws Exception {
+		StrictSQLParser p = parse("drop table if exists old_t;\ndrop table core.old2;\ndrop view v_old;\n"
+				+ "create temporary table tmp1 as select a from s1;\ndrop table tmp1");
+		assertEquals("[dflt.old_t, core.old2]", p.getTablesDropped().toString());
+		assertTrue(p.getTablesCreated().isEmpty());
+	}
+
+	@Test
+	public void testDropTableFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("DROP TABLE IF EXISTS Old_T CASCADE %%%");
+		assertEquals("[dflt.old_t]", p.getTablesDropped().toString());
+	}
+
+	@Test
+	public void testAlterTableRename() throws Exception {
+		StrictSQLParser p = parse("ALTER TABLE core.a RENAME TO b;\nalter table c rename to x.d;\nALTER TABLE e RENAME COLUMN x TO y;\nALTER TABLE f ADD COLUMN z int");
+		// the renamed table stays in its schema
+		assertEquals("[core.a, dflt.c]", p.getTablesDropped().toString());
+		assertEquals("[core.b, x.d]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testRenameTable() throws Exception {
+		StrictSQLParser p = parse("RENAME TABLE a TO b, s.c TO s.d");
+		assertEquals("[dflt.a, s.c]", p.getTablesDropped().toString());
+		assertEquals("[dflt.b, s.d]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testAlterTableRenameFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("alter table if exists core.Old_A rename to New_A");
+		assertEquals("[core.old_a]", p.getTablesDropped().toString());
+		assertEquals("[core.new_a]", p.getTablesCreated().toString());
+		p.reset();
+		p.parseStatementFromCodeSimple("rename table a to b, c to d;");
+		assertEquals("[dflt.a, dflt.c]", p.getTablesDropped().toString());
+		assertEquals("[dflt.b, dflt.d]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testSpRename() throws Exception {
+		StrictSQLParser p = parse("EXEC sp_rename 'sales.old_orders', 'orders';\n"
+				+ "-- comment\nexecute sys.sp_rename @objname = N'[dbo].[t_a]', @newname = N't_b', @objtype = 'OBJECT';\n"
+				+ "sp_rename 'c', 'd';\n"
+				+ "EXEC sp_rename 'dbo.t_x.col1', 'col2', 'COLUMN';\n"
+				+ "exec sp_rename @newname = 'f_new', @objname = 'f_old'");
+		// the table stays in its schema, a column rename is ignored
+		assertEquals("[sales.old_orders, dbo.t_a, dflt.c, dflt.f_old]", p.getTablesDropped().toString());
+		assertEquals("[sales.orders, dbo.t_b, dflt.d, dflt.f_new]", p.getTablesCreated().toString());
+		assertTrue(p.getTablesRead().isEmpty());
+		assertTrue(p.getTablesWritten().isEmpty());
+	}
+
+	@Test
+	public void testSelectInto() throws Exception {
+		StrictSQLParser p = parse("SELECT a, b INTO new_t FROM src s JOIN s2 ON s.id = s2.id;\n"
+				+ "select * into dbo.t2 from (select x from s3) q;\n"
+				+ "with c as (select 1 x from s11) select * into t12 from c;\n"
+				+ "SELECT * INTO #tmp FROM s4;\n"
+				+ "insert into t13 select * from #tmp");
+		assertEquals("[dflt.new_t, dbo.t2, dflt.t12]", p.getTablesCreated().toString());
+		assertEquals("[dflt.src, dflt.s2, dflt.s3, dflt.s11, dflt.s4]", p.getTablesRead().toString());
+		// SELECT INTO fills the table, the MSSQL temporary table is left out
+		assertEquals("[dflt.new_t, dbo.t2, dflt.t12, dflt.t13]", p.getTablesWritten().toString());
+	}
+
+	@Test
+	public void testSelectIntoVariables() throws Exception {
+		StrictSQLParser p = parse("select a, b into v1, v2 from s8;\nselect a into @v from s9;\nselect a, b into @v1, @v2 from s10");
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertEquals("[dflt.s8, dflt.s9, dflt.s10]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testSelectIntoFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("SELECT * INTO UNLOGGED t6 FROM s6");
+		assertEquals("[dflt.t6]", p.getTablesCreated().toString());
+		assertEquals("[dflt.t6]", p.getTablesWritten().toString());
+		p.reset();
+		p.parseStatementFromCodeSimple("SELECT * INTO TEMP tmp2 FROM s5");
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertTrue(p.getTablesWritten().isEmpty());
+		p.reset();
+		p.parseStatementFromCodeSimple("SELECT a INTO OUTFILE '/tmp/x' FROM s10");
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertEquals("[dflt.s10]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testCreateTableLike() throws Exception {
+		StrictSQLParser p = parse("CREATE TABLE new_t LIKE core.old_t;\n"
+				+ "create table if not exists s.n2 like o2;\n"
+				+ "CREATE TABLE n3 (LIKE o3 INCLUDING ALL);\n"
+				+ "create table n5 (like o5 including defaults, extra int);\n"
+				+ "CREATE TABLE n7 LIKE o7 INCLUDING DEFAULTS;\n"
+				+ "create or replace table n8 like o8;\n"
+				+ "CREATE TEMPORARY TABLE tmp1 LIKE o6;\n"
+				+ "insert into n8 select * from tmp1;\n"
+				+ "create table n9 (like_col int)");
+		assertEquals("[dflt.new_t, s.n2, dflt.n3, dflt.n5, dflt.n7, dflt.n8, dflt.n9]", p.getTablesCreated().toString());
+		// the template is not read, the temporary table is left out
+		assertTrue(p.getTablesRead().isEmpty());
+		assertEquals("[dflt.n8]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testCreateTableAsSelect() throws Exception {
+		StrictSQLParser p = parse("CREATE TABLE n1 AS SELECT a FROM s1;\n"
+				+ "create table s.n2 as (select a from s2 join s3 on s2.id = s3.id);\n"
+				+ "CREATE TABLE n3 AS WITH c AS (SELECT 1 x FROM s4) SELECT * FROM c;\n"
+				+ "CREATE TABLE n5 AS (SELECT * FROM s6) WITH DATA;\n"
+				+ "CREATE TABLE n4 AS SELECT * FROM s5 WITH NO DATA;\n"
+				+ "CREATE TABLE n6 AS (SELECT * FROM s7) DEFINITION ONLY;\n"
+				+ "CREATE TEMPORARY TABLE t7 AS SELECT * FROM s8;\n"
+				+ "CREATE TABLE n9 (a int, b varchar(10))");
+		assertEquals("[dflt.n1, s.n2, dflt.n3, dflt.n5, dflt.n4, dflt.n6, dflt.n9]", p.getTablesCreated().toString());
+		// filled: not with WITH NO DATA, DEFINITION ONLY, a temporary table or without select
+		assertEquals("[dflt.n1, s.n2, dflt.n3, dflt.n5]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testCreateTableAsSelectFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("CREATE TABLE n1 AS SELECT a FROM s1 %%%");
+		assertEquals("[dflt.n1]", p.getTablesCreated().toString());
+		assertEquals("[dflt.n1]", p.getTablesWritten().toString());
+		p.reset();
+		p.parseStatementFromCodeSimple("CREATE TABLE n2 AS SELECT a FROM s2 WITH NO DATA");
+		assertEquals("[dflt.n2]", p.getTablesCreated().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+	}
+
+	@Test
+	public void testInsertOverwrite() throws Exception {
+		StrictSQLParser p = parse("INSERT OVERWRITE TABLE t1 SELECT a FROM s1;\n"
+				+ "insert overwrite table db.t2 partition (dt='2024-01-01') select a from s2 join s3 on s2.id = s3.id;\n"
+				+ "INSERT OVERWRITE INTO t3 SELECT * FROM s4;\n"
+				+ "INSERT OVERWRITE t4 SELECT * FROM s5;\n"
+				+ "insert overwrite t5 (a, b) select a, b from s6;\n"
+				+ "INSERT INTO TABLE t11 SELECT * FROM s11;\n"
+				+ "with c as (select * from s12) insert overwrite table t12 select * from c;\n"
+				+ "INSERT OVERWRITE TABLE t13 PARTITION (dt) IF NOT EXISTS SELECT a, dt FROM s13");
+		assertEquals("[dflt.t1, db.t2, dflt.t3, dflt.t4, dflt.t5, dflt.t11, dflt.t12, dflt.t13]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1, dflt.s2, dflt.s3, dflt.s4, dflt.s5, dflt.s6, dflt.s11, dflt.s12, dflt.s13]", p.getTablesRead().toString());
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testInsertOverwriteDirectoryAndMultiInsert() throws Exception {
+		StrictSQLParser p = parse("INSERT OVERWRITE LOCAL DIRECTORY '/tmp/out' ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' SELECT * FROM s7;\n"
+				+ "INSERT OVERWRITE DIRECTORY 's3://b/x' STORED AS PARQUET SELECT * FROM s8;\n"
+				+ "FROM s9 x JOIN s10 y ON x.id = y.id\nINSERT OVERWRITE TABLE t9 SELECT x.a\nINSERT INTO TABLE t10 PARTITION (dt='1') SELECT y.b");
+		// a directory is a file: only the tables read
+		assertEquals("[dflt.s7, dflt.s8, dflt.s9, dflt.s10]", p.getTablesRead().toString());
+		assertEquals("[dflt.t9, dflt.t10]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testInsertIgnoreVariants() throws Exception {
+		StrictSQLParser p = parse("INSERT IGNORE INTO t1 SELECT a FROM s1;\n"
+				+ "insert ignore into db.t2 (a, b) values (1, 2);\n"
+				+ "INSERT IGNORE t3 SELECT * FROM s3;\n"
+				+ "INSERT LOW_PRIORITY IGNORE INTO t4 SELECT * FROM s4;\n"
+				+ "insert ignore into t5 select * from s5 on duplicate key update a = values(a);\n"
+				+ "INSERT IGNORE INTO t6 SET a = 1;\n"
+				+ "INSERT IGNORE INTO t9 PARTITION (p1) SELECT * FROM s9");
+		assertEquals("[dflt.t1, db.t2, dflt.t3, dflt.t4, dflt.t5, dflt.t6, dflt.t9]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1, dflt.s3, dflt.s4, dflt.s5, dflt.s9]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testInsertIgnoreFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("INSERT IGNORE INTO t1 SELECT a FROM s1 %%%");
+		assertEquals("[dflt.t1]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testInsertOnConflictPostgres() throws Exception {
+		StrictSQLParser p = parse("INSERT INTO t1 (id, a) VALUES (1, 'x') ON CONFLICT DO NOTHING;\n"
+				+ "insert into core.t2 (id, a) select id, a from s2 on conflict (id) do nothing;\n"
+				+ "INSERT INTO t3 (id, a) SELECT s.id, s.a FROM s3 s JOIN s4 ON s4.id = s.id ON CONFLICT (id) DO UPDATE SET a = EXCLUDED.a;\n"
+				+ "INSERT INTO t4 AS t (id, a) VALUES (1, 2) ON CONFLICT ON CONSTRAINT t4_pk DO UPDATE SET a = t.a + EXCLUDED.a WHERE t.a < 10;\n"
+				+ "insert into t5 (id, a) select id, a from s5 on conflict (id) where a is not null do update set a = excluded.a;\n"
+				+ "INSERT INTO t6 (id, a) SELECT id, a FROM s6 ON CONFLICT (id) DO UPDATE SET a = (SELECT max(a) FROM s7 WHERE s7.id = EXCLUDED.id);\n"
+				+ "INSERT INTO t8 (id) VALUES (1) ON CONFLICT (id) DO NOTHING RETURNING id;\n"
+				+ "with src as (select * from s9) insert into t9 select * from src on conflict (id) do update set a = excluded.a, b = excluded.b;\n"
+				+ "INSERT INTO t10 (id, a) VALUES (1, 2) ON CONFLICT (lower(a)) DO NOTHING");
+		assertEquals("[dflt.t1, core.t2, dflt.t3, dflt.t4, dflt.t5, dflt.t6, dflt.t8, dflt.t9, dflt.t10]", p.getTablesWritten().toString());
+		// the subquery of DO UPDATE is read too, EXCLUDED is no table
+		assertEquals("[dflt.s2, dflt.s3, dflt.s4, dflt.s5, dflt.s7, dflt.s6, dflt.s9]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testMergeSnowflake() throws Exception {
+		StrictSQLParser p = parse("MERGE INTO t1 USING s1 ON t1.id = s1.id WHEN MATCHED THEN UPDATE SET t1.a = s1.a WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s1.id, s1.a);\n"
+				+ "merge into dwh.core.t2 as tgt using (select id, a from stage.s2 join stage.s3 on s2.id = s3.id) as src on tgt.id = src.id when matched then update set tgt.a = src.a;\n"
+				+ "MERGE INTO t3 tgt USING s4 src ON tgt.id = src.id WHEN MATCHED AND src.del = 1 THEN DELETE WHEN MATCHED THEN UPDATE SET a = src.a WHEN NOT MATCHED AND src.del = 0 THEN INSERT VALUES (src.id, src.a);\n"
+				+ "MERGE INTO t5 USING s6 ON t5.id = s6.id WHEN MATCHED THEN UPDATE ALL BY NAME WHEN NOT MATCHED THEN INSERT ALL BY NAME;\n"
+				+ "MERGE INTO t6 USING (WITH c AS (SELECT * FROM s7) SELECT * FROM c) s ON t6.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a;\n"
+				+ "MERGE INTO t7 USING s8 ON t7.id = s8.id WHEN MATCHED THEN UPDATE SET a = (SELECT max(b) FROM s9 WHERE s9.id = s8.id);\n"
+				+ "MERGE INTO t8 USING s10 ON t8.id = s10.id AND t8.dt = '2024-01-01'::date WHEN MATCHED THEN UPDATE SET a = s10.a");
+		assertEquals("[dflt.t1, dwh.core.t2, dflt.t3, dflt.t5, dflt.t6, dflt.t7, dflt.t8]", p.getTablesWritten().toString());
+		// subqueries in the WHEN clauses are read too
+		assertEquals("[dflt.s1, stage.s2, stage.s3, dflt.s4, dflt.s6, dflt.s7, dflt.s8, dflt.s9, dflt.s10]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testMergeFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		// JSON path of Snowflake: JSqlParser fails, the fallback finds target and source
+		p.parseStatementFromCodeSimple("MERGE INTO t10 USING s11 ON t10.id = s11.id WHEN MATCHED THEN UPDATE SET t10.v = PARSE_JSON(s11.j):name::string");
+		assertEquals("[dflt.t10]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s11]", p.getTablesRead().toString());
+		p.reset();
+		// a stage is a file, no table
+		p.parseStatementFromCodeSimple("MERGE INTO t9 USING @my_stage s ON t9.id = s.id WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)");
+		assertEquals("[dflt.t9]", p.getTablesWritten().toString());
+		assertTrue(p.getTablesRead().isEmpty());
+	}
+
+	@Test
+	public void testSnowflakeJsonPathsAndStages() throws Exception {
+		StrictSQLParser p = parse("select v:customer.name::string as n, v:\"Order Id\"::number, v:items[0].sku from raw.events e where v:type = 'order' and e.ts > '2024-01-01 10:30:00';\n"
+				+ "insert into core.orders select s.$1:id::number, s.$2 from @stage.loads/orders/ (file_format => 'csv_fmt', pattern => '.*[.]csv') s;\n"
+				+ "select f.value:id::number from raw.docs d, lateral flatten(input => d.v:items) f;\n"
+				+ "select a.id from t1 a join @~/x.csv b on a.id = b.$1;\n"
+				+ "select * from @%t2;\n"
+				+ "MERGE INTO t9 USING (SELECT $1 id, $2 a FROM @my_stage/f.csv) s ON t9.id = s.id WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s.id, s.a);\n"
+				+ "MERGE INTO t10 USING s11 ON t10.id = s11.id WHEN MATCHED THEN UPDATE SET t10.v = PARSE_JSON(s11.j):name::string;\n"
+				+ "create table core.t5 as select v:a::string a from raw.s5");
+		// stages are files, no tables
+		assertEquals("[raw.events, raw.docs, dflt.t1, dflt.s11, raw.s5]", p.getTablesRead().toString());
+		assertEquals("[core.orders, dflt.t9, dflt.t10, core.t5]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testNormalizeSnowflakeSyntax() {
+		// strings, bind variables, casts and assignments stay unchanged
+		assertEquals("select '12:30', a::int, x from t where b = :v and c := 1",
+				StrictSQLParser.normalizeSnowflakeSyntax("select '12:30', a::int, x from t where b = :v and c := 1"));
+		assertEquals("select v::string, s.c1 from dual s",
+				StrictSQLParser.normalizeSnowflakeSyntax("select v:a.\"B c\"[2].d::string, s.$1:x from @st/p (file_format => 'f') s"));
+	}
+
+	@Test
+	public void testCopyIntoSnowflake() throws Exception {
+		StrictSQLParser p = parse("COPY INTO raw.orders FROM @stage.loads/orders/ FILE_FORMAT = (FORMAT_NAME = 'csv_fmt') PATTERN = '.*[.]csv' ON_ERROR = CONTINUE;\n"
+				+ "copy into t2 (id, name) from (select $1:id::number, $1:name::string from @my_stage/x.json t) file_format = (type = json);\n"
+				+ "COPY INTO \"DB\".\"S\".\"T3\" FROM 's3://bucket/path/' CREDENTIALS = (AWS_KEY_ID = 'x' AWS_SECRET_KEY = 'y') FILE_FORMAT = (TYPE = PARQUET);\n"
+				+ "COPY INTO t4 FROM @%t4 FILES = ('a.csv', 'b.csv') PURGE = TRUE;\n"
+				+ "COPY INTO t6 FROM @st/f.csv VALIDATION_MODE = RETURN_ERRORS;\n"
+				+ "COPY INTO @unload_stage/out/ FROM core.orders FILE_FORMAT = (TYPE = CSV) HEADER = TRUE;\n"
+				+ "copy into @~/export/ from (select o.id, c.name from core.orders o join core.customers c on c.id = o.cid where o.dt > '2024-01-01') overwrite = true;\n"
+				+ "COPY INTO 's3://bucket/unload/' FROM (SELECT * FROM core.t5) STORAGE_INTEGRATION = s3_int");
+		// load: the table is written (not with VALIDATION_MODE), the stages and files are no tables
+		assertEquals("[raw.orders, dflt.t2, DB.S.T3, dflt.t4]", p.getTablesWritten().toString());
+		// unload: the tables are read
+		assertEquals("[core.orders, core.customers, core.t5]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testUnloadRedshift() throws Exception {
+		StrictSQLParser p = parse("UNLOAD ('select * from sales.orders') TO 's3://bucket/orders_' IAM_ROLE 'arn:aws:iam::123:role/r' FORMAT AS PARQUET;\n"
+				+ "unload ('select o.id, c.name from orders o join crm.customers c on c.id = o.cid where o.status = ''open''') to 's3://b/x/' iam_role default csv header parallel off allowoverwrite;\n"
+				+ "UNLOAD ('WITH x AS (SELECT * FROM stage.events) SELECT * FROM x') TO 's3://b/e/' CREDENTIALS 'aws_access_key_id=a;aws_secret_access_key=b' DELIMITER '|' GZIP;\n"
+				+ "UNLOAD ('select * from t1 where a = \\'x\\'') TO 's3://b/t1/' IAM_ROLE 'r';\n"
+				+ "-- export\nUNLOAD('select a from public.t2') TO 's3://b/t2/' IAM_ROLE 'r' PARTITION BY (a) MANIFEST");
+		// the tables of the queries are read, the target is a file
+		assertEquals("[sales.orders, dflt.orders, crm.customers, stage.events, dflt.t1, public.t2]", p.getTablesRead().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testCopyRedshiftAndPostgres() throws Exception {
+		StrictSQLParser p = parse("COPY sales.orders FROM 's3://bucket/orders/' IAM_ROLE 'arn:aws:iam::123:role/r' FORMAT AS PARQUET;\n"
+				+ "copy stage.events (id, ts, payload) from 's3://b/e/manifest' iam_role default manifest json 'auto' gzip timeformat 'auto';\n"
+				+ "COPY t1 FROM 's3://b/t1/' CREDENTIALS 'aws_access_key_id=a;aws_secret_access_key=b' DELIMITER '|' IGNOREHEADER 1 NOLOAD;\n"
+				+ "COPY \"Public\".\"T2\" FROM 'dynamodb://ProductCatalog' IAM_ROLE 'r' READRATIO 50;\n"
+				+ "COPY t3 FROM STDIN WITH (FORMAT csv);\n"
+				+ "COPY t4 TO '/tmp/t4.csv' WITH (FORMAT csv, HEADER);\n"
+				+ "COPY (SELECT o.id FROM core.orders o JOIN core.items i ON i.oid = o.id WHERE o.s = 'x') TO STDOUT WITH CSV");
+		// COPY ... FROM loads (not with NOLOAD), COPY ... TO unloads
+		assertEquals("[sales.orders, stage.events, Public.T2, dflt.t3]", p.getTablesWritten().toString());
+		assertEquals("[dflt.t4, core.orders, core.items]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testExasolImportAndMergeScript() throws Exception {
+		StrictSQLParser p = parse("-- Exasol load\n"
+				+ "IMPORT INTO stage.orders_imp (id, amount, status) FROM JDBC AT my_mysql_conn STATEMENT 'select id, amount, status from shop.orders where dt > ''2024-01-01''';\n"
+				+ "IMPORT INTO stage.cust_imp FROM ORA AT 'orahost:1521/ORCL' USER 'scott' IDENTIFIED BY 'tiger' TABLE crm.customers (id, name);\n"
+				+ "IMPORT INTO stage.files_imp FROM LOCAL CSV FILE '/tmp/f.csv' COLUMN SEPARATOR = ';' SKIP = 1;\n"
+				+ "MERGE INTO dwh.orders t USING stage.orders_imp s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.amount = s.amount WHERE s.status <> 'X' DELETE WHERE s.status = 'X'\n"
+				+ "  WHEN NOT MATCHED THEN INSERT VALUES (s.id, s.amount, s.status) WHERE s.status <> 'X';\n"
+				+ "MERGE INTO dwh.customers t USING (SELECT c.id, c.name, r.region FROM stage.cust_imp c JOIN dwh.regions r ON r.id = c.rid) s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.name = s.name, t.region = s.region\n"
+				+ "  WHEN NOT MATCHED THEN INSERT (id, name, region) VALUES (s.id, s.name, s.region);\n"
+				+ "MERGE INTO dwh.t3 t USING stage.s3 s ON t.id = s.id WHEN MATCHED THEN DELETE;\n"
+				+ "EXPORT (SELECT * FROM dwh.orders WHERE amount > 0) INTO EXA AT 'exa2:8563' USER 'sys' IDENTIFIED BY 'x' TABLE archive.orders TRUNCATE");
+		// local Exasol tables
+		assertEquals("[stage.orders_imp, stage.cust_imp, stage.files_imp, dwh.orders, dwh.customers, dwh.t3]", p.getTablesWritten().toString());
+		assertEquals("[stage.orders_imp, stage.cust_imp, dwh.regions, stage.s3, dwh.orders]", p.getTablesRead().toString());
+		// tables of the other databases
+		assertEquals(2, p.getRemoteTablesRead().size());
+		RemoteTable jdbc = p.getRemoteTablesRead().get(0);
+		assertEquals("JDBC", jdbc.getType());
+		assertTrue(jdbc.isConnectionName());
+		assertEquals("my_mysql_conn", jdbc.getConnection());
+		assertEquals("shop.orders", jdbc.getTableName());
+		RemoteTable ora = p.getRemoteTablesRead().get(1);
+		assertEquals("ORA", ora.getType());
+		assertEquals("orahost:1521/ORCL", ora.getConnection());
+		assertEquals("crm.customers", ora.getTableName());
+		assertEquals(1, p.getRemoteTablesWritten().size());
+		assertEquals("archive.orders", p.getRemoteTablesWritten().get(0).getTableName());
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testOracleMerge() throws Exception {
+		StrictSQLParser p = parse("MERGE INTO dwh.orders t USING stage.orders s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.amount = s.amount WHERE s.status <> 'X' DELETE WHERE s.status = 'X'\n"
+				+ "  WHEN NOT MATCHED THEN INSERT (id, amount) VALUES (s.id, s.amount) WHERE s.status <> 'X';\n"
+				+ "MERGE /*+ APPEND */ INTO dwh.customers t USING (SELECT c.id, c.name FROM stage.cust c JOIN dwh.regions r ON r.id = c.rid) s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.name = s.name;\n"
+				+ "MERGE INTO t3 USING (SELECT 1 id FROM dual) s ON (t3.id = s.id) WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)");
+		assertEquals("[dwh.orders, dwh.customers, dflt.t3]", p.getTablesWritten().toString());
+		// dual is no table
+		assertEquals("[stage.orders, stage.cust, dwh.regions]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testOracleInsertAll() throws Exception {
+		StrictSQLParser p = parse("INSERT ALL INTO t1 (a) VALUES (x) INTO t2 (b) VALUES (y) INTO dwh.t3 VALUES (x, y) SELECT x, y FROM stage.src;\n"
+				+ "INSERT ALL WHEN amount > 1000 THEN INTO big_orders (id) VALUES (id) WHEN amount <= 1000 THEN INTO small_orders (id) VALUES (id)\n"
+				+ "  SELECT o.id, o.amount FROM stage.orders o JOIN stage.items i ON i.oid = o.id;\n"
+				+ "INSERT FIRST WHEN status = 'A' THEN INTO active_c VALUES (id) ELSE INTO other_c VALUES (id) SELECT id, status FROM crm.customers;\n"
+				+ "insert /*+ append */ all into t7 values (1) into t8 values (2) select * from dual");
+		// all targets are written, the tables of the final query are read
+		assertEquals("[dflt.t1, dflt.t2, dwh.t3, dflt.big_orders, dflt.small_orders, dflt.active_c, dflt.other_c, dflt.t7, dflt.t8]", p.getTablesWritten().toString());
+		assertEquals("[stage.src, stage.orders, stage.items, crm.customers]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testMssqlMerge() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dbo");
+		p.parseScriptFromCode("MERGE INTO dbo.orders AS tgt USING stage.orders AS src ON tgt.id = src.id\n"
+				+ "  WHEN MATCHED AND src.amount <> tgt.amount THEN UPDATE SET tgt.amount = src.amount\n"
+				+ "  WHEN NOT MATCHED BY TARGET THEN INSERT (id, amount) VALUES (src.id, src.amount)\n"
+				+ "  WHEN NOT MATCHED BY SOURCE THEN DELETE;\n"
+				+ "MERGE [dwh].[customers] WITH (HOLDLOCK) AS t USING (SELECT c.id, c.name FROM [stage].[cust] c JOIN dwh.regions r ON r.id = c.rid) AS s ON t.id = s.id\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.name = s.name WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name);\n"
+				+ "MERGE dbo.t3 AS t USING dbo.s3 AS s ON t.id = s.id WHEN MATCHED THEN DELETE OUTPUT $action, deleted.id INTO dbo.merge_log (action, id);\n"
+				+ "WITH src AS (SELECT id, a FROM stage.s4) MERGE INTO dbo.t4 AS t USING src ON t.id = src.id WHEN MATCHED THEN UPDATE SET t.a = src.a;\n"
+				+ "MERGE TOP (100) dbo.t5 AS t USING stage.s5 AS s ON t.id = s.id WHEN NOT MATCHED THEN INSERT DEFAULT VALUES;\n"
+				+ "MERGE INTO dbo.t6 AS t USING #tmp AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.[output] = s.[output] OUTPUT inserted.* INTO @log;\n"
+				+ "MERGE dbo.t7 AS t USING stage.s7 AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.a = s.a OPTION (MAXDOP 1);");
+		// the OUTPUT INTO table is written too, a table variable and a temporary table are no tables
+		assertEquals("[dbo.orders, dwh.customers, dbo.merge_log, dbo.t3, dbo.t4, dbo.t5, dbo.t6, dbo.t7]", p.getTablesWritten().toString());
+		assertEquals("[stage.orders, stage.cust, dwh.regions, dbo.s3, stage.s4, stage.s5, stage.s7]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testPostgresMerge() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("public");
+		p.parseScriptFromCode("MERGE INTO core.orders t USING stage.orders s ON t.id = s.id\n"
+				+ "  WHEN MATCHED AND s.deleted THEN DELETE WHEN MATCHED THEN UPDATE SET amount = s.amount\n"
+				+ "  WHEN NOT MATCHED THEN INSERT (id, amount) VALUES (s.id, s.amount);\n"
+				+ "merge into core.customers as t using (select c.id, c.name from stage.cust c join core.regions r on r.id = c.rid) as s on t.id = s.id when matched then update set name = s.name;\n"
+				+ "MERGE INTO t3 USING s3 ON t3.id = s3.id WHEN MATCHED THEN DO NOTHING WHEN NOT MATCHED THEN DO NOTHING;\n"
+				+ "MERGE INTO t4 USING s4 ON t4.id = s4.id WHEN NOT MATCHED THEN INSERT DEFAULT VALUES;\n"
+				+ "MERGE INTO t5 USING s5 ON t5.id = s5.id WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED BY TARGET THEN INSERT VALUES (s5.id);\n"
+				+ "MERGE INTO t6 USING s6 ON t6.id = s6.id WHEN MATCHED THEN UPDATE SET a = s6.a RETURNING merge_action(), t6.*;\n"
+				+ "WITH src AS (SELECT * FROM stage.s7) MERGE INTO t7 USING src ON t7.id = src.id WHEN MATCHED THEN UPDATE SET a = src.a;\n"
+				+ "MERGE INTO ONLY t8 USING s8 ON t8.id = s8.id WHEN NOT MATCHED THEN INSERT (id) OVERRIDING SYSTEM VALUE VALUES (s8.id);\n"
+				+ "MERGE INTO t9 USING s9 ON t9.id = s9.id WHEN MATCHED THEN UPDATE SET a = (SELECT max(b) FROM s10 WHERE s10.id = s9.id), j = s9.j::jsonb");
+		assertEquals("[core.orders, core.customers, public.t3, public.t4, public.t5, public.t6, public.t7, public.t8, public.t9]", p.getTablesWritten().toString());
+		assertEquals("[stage.orders, stage.cust, core.regions, public.s3, public.s4, public.s5, public.s6, stage.s7, public.s8, public.s9, public.s10]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testDb2Merge() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("inst1");
+		p.parseScriptFromCode("MERGE INTO dwh.orders AS t USING (SELECT id, amount FROM stage.orders) AS s ON t.id = s.id\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.amount = s.amount WHEN NOT MATCHED THEN INSERT (id, amount) VALUES (s.id, s.amount);\n"
+				+ "MERGE INTO dwh.customers t USING stage.cust s ON t.id = s.id\n"
+				+ "  WHEN MATCHED AND s.deleted = 1 THEN DELETE WHEN MATCHED THEN UPDATE SET (name, region) = (s.name, s.region)\n"
+				+ "  WHEN NOT MATCHED AND s.deleted = 0 THEN INSERT VALUES (s.id, s.name, s.region) ELSE IGNORE;\n"
+				+ "MERGE INTO t3 USING (VALUES (1, 'a'), (2, 'b')) AS s (id, x) ON t3.id = s.id WHEN NOT MATCHED THEN INSERT (id, x) VALUES (s.id, s.x);\n"
+				+ "MERGE INTO t4 USING s4 ON t4.id = s4.id WHEN MATCHED AND s4.a < 0 THEN SIGNAL SQLSTATE '70001' SET MESSAGE_TEXT = 'negative'\n"
+				+ "  WHEN MATCHED THEN UPDATE SET a = s4.a WHEN NOT MATCHED AND s4.a < 0 THEN SIGNAL SQLSTATE '70002';\n"
+				+ "MERGE INTO t5 USING TABLE (SELECT o.id FROM stage.o5 o JOIN stage.i5 i ON i.oid = o.id) s ON t5.id = s.id WHEN MATCHED THEN DELETE;\n"
+				+ "MERGE INTO t6 USING s6 ON t6.id = s6.id WHEN MATCHED THEN UPDATE SET a = s6.a, ts = CURRENT TIMESTAMP");
+		assertEquals("[dwh.orders, dwh.customers, inst1.t3, inst1.t4, inst1.t5, inst1.t6]", p.getTablesWritten().toString());
+		// USING TABLE (select): the tables of the query are read
+		assertEquals("[stage.orders, stage.cust, inst1.s4, stage.o5, stage.i5, inst1.s6]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
 
 }
