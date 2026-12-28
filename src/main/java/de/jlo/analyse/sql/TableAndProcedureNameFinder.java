@@ -91,7 +91,7 @@ public class TableAndProcedureNameFinder extends TablesNamesFinder {
     }
 
     /**
-     * SELECT ... INTO table FROM ... (MSSQL, PostgreSQL) creates the table.
+     * SELECT ... INTO table FROM ... (MSSQL, PostgreSQL) creates and fills the table.
      * Several targets or names starting with @ or : are variables, #name is a MSSQL temporary table.
      */
     private void addSelectIntoTable(List<Table> intoTables) {
@@ -106,8 +106,13 @@ public class TableAndProcedureNameFinder extends TablesNamesFinder {
     			if (listTempTableNames.contains(name) == false) {
     				listTempTableNames.add(name);
     			}
-    		} else if (listTableNamesCreate.contains(name) == false) {
-    			listTableNamesCreate.add(name);
+    		} else {
+    			if (listTableNamesCreate.contains(name) == false) {
+    				listTableNamesCreate.add(name);
+    			}
+    			if (listTableNamesOutput.contains(name) == false) {
+    				listTableNamesOutput.add(name);
+    			}
     		}
     }
 

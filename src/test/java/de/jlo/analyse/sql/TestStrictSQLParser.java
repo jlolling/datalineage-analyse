@@ -1419,8 +1419,8 @@ public class TestStrictSQLParser {
 				+ "insert into t13 select * from #tmp");
 		assertEquals("[dflt.new_t, dbo.t2, dflt.t12]", p.getTablesCreated().toString());
 		assertEquals("[dflt.src, dflt.s2, dflt.s3, dflt.s11, dflt.s4]", p.getTablesRead().toString());
-		// the MSSQL temporary table is left out
-		assertEquals("[dflt.t13]", p.getTablesWritten().toString());
+		// SELECT INTO fills the table, the MSSQL temporary table is left out
+		assertEquals("[dflt.new_t, dbo.t2, dflt.t12, dflt.t13]", p.getTablesWritten().toString());
 	}
 
 	@Test
@@ -1436,9 +1436,11 @@ public class TestStrictSQLParser {
 		p.setDefaultSchema("dflt");
 		p.parseStatementFromCodeSimple("SELECT * INTO UNLOGGED t6 FROM s6");
 		assertEquals("[dflt.t6]", p.getTablesCreated().toString());
+		assertEquals("[dflt.t6]", p.getTablesWritten().toString());
 		p.reset();
 		p.parseStatementFromCodeSimple("SELECT * INTO TEMP tmp2 FROM s5");
 		assertTrue(p.getTablesCreated().isEmpty());
+		assertTrue(p.getTablesWritten().isEmpty());
 		p.reset();
 		p.parseStatementFromCodeSimple("SELECT a INTO OUTFILE '/tmp/x' FROM s10");
 		assertTrue(p.getTablesCreated().isEmpty());
@@ -1461,6 +1463,35 @@ public class TestStrictSQLParser {
 		assertTrue(p.getTablesRead().isEmpty());
 		assertEquals("[dflt.n8]", p.getTablesWritten().toString());
 		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testCreateTableAsSelect() throws Exception {
+		StrictSQLParser p = parse("CREATE TABLE n1 AS SELECT a FROM s1;\n"
+				+ "create table s.n2 as (select a from s2 join s3 on s2.id = s3.id);\n"
+				+ "CREATE TABLE n3 AS WITH c AS (SELECT 1 x FROM s4) SELECT * FROM c;\n"
+				+ "CREATE TABLE n5 AS (SELECT * FROM s6) WITH DATA;\n"
+				+ "CREATE TABLE n4 AS SELECT * FROM s5 WITH NO DATA;\n"
+				+ "CREATE TABLE n6 AS (SELECT * FROM s7) DEFINITION ONLY;\n"
+				+ "CREATE TEMPORARY TABLE t7 AS SELECT * FROM s8;\n"
+				+ "CREATE TABLE n9 (a int, b varchar(10))");
+		assertEquals("[dflt.n1, s.n2, dflt.n3, dflt.n5, dflt.n4, dflt.n6, dflt.n9]", p.getTablesCreated().toString());
+		// filled: not with WITH NO DATA, DEFINITION ONLY, a temporary table or without select
+		assertEquals("[dflt.n1, s.n2, dflt.n3, dflt.n5]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testCreateTableAsSelectFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("CREATE TABLE n1 AS SELECT a FROM s1 %%%");
+		assertEquals("[dflt.n1]", p.getTablesCreated().toString());
+		assertEquals("[dflt.n1]", p.getTablesWritten().toString());
+		p.reset();
+		p.parseStatementFromCodeSimple("CREATE TABLE n2 AS SELECT a FROM s2 WITH NO DATA");
+		assertEquals("[dflt.n2]", p.getTablesCreated().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
 	}
 
 }

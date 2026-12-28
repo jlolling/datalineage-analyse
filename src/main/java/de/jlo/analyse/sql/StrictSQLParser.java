@@ -38,6 +38,8 @@ public class StrictSQLParser {
 	private static final Pattern SP_RENAME_PATTERN = Pattern.compile("^(?:exec(?:ute)?\\s+)?(?:\\[?\\w+\\]?\\.)*\\[?sp_rename\\]?\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern SELECT_INTO_PATTERN = Pattern.compile("^(?:with\\b.*?)?select\\b.*?\\binto\\s+(?:(temp|temporary|unlogged)\\s+)?(?:table\\s+)?([^\\s,;()]+)\\s+from\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern CREATE_TABLE_LIKE_PATTERN = Pattern.compile("^create\\s+(?:or\\s+replace\\s+)?(?:(?:global\\s+|local\\s+)?(temp|temporary)\\s+)?table\\s+(?:if\\s+not\\s+exists\\s+)?([^\\s(]+)\\s*\\(?\\s*like\\s+([^\\s,;)]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CTAS_DATA_CLAUSE = Pattern.compile("\\s+(with\\s+(no\\s+)?data|definition\\s+only)\\s*;?\\s*$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CTAS_PATTERN = Pattern.compile("^create\\s+.*?\\btable\\s+.*?\\bas\\s*\\(?\\s*(?:select|with)\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -50,6 +52,8 @@ public class StrictSQLParser {
 	private List<RemoteTable> listRemoteTablesWritten = new ArrayList<>();
 	private List<RemoteTable> listRemoteTablesCreated = new ArrayList<>();
 	private String defaultSchema = null;
+	/** false for CREATE TABLE AS SELECT ... WITH NO DATA / DEFINITION ONLY of the current statement */
+	private boolean ctasWithData = true;
 	private StringBuilder errorText = new StringBuilder();
 	private long timeout = 10000l;
 	private boolean throwExeptionInsteadOfErrorText = false;
@@ -244,6 +248,9 @@ public class StrictSQLParser {
 		if (analyseSpRename(sql) || analyseCreateTableLike(sql)) {
 			return;
 		}
+		if (CTAS_DATA_CLAUSE.matcher(sql).find()) {
+			sql = removeCtasDataClause(sql);
+		}
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
@@ -267,7 +274,9 @@ public class StrictSQLParser {
 				if (selectInto.group(1) != null && selectInto.group(1).startsWith("temp") || name.startsWith("#")) {
 					addTable(listCreateTempTables, getFullQualifiedName(name));
 				} else {
+					// SELECT INTO creates and fills the table
 					addTable(listCreateTables, getFullQualifiedName(name));
+					addTable(listOutputTables, getFullQualifiedName(name));
 				}
 			}
 		}
@@ -285,7 +294,30 @@ public class StrictSQLParser {
 			}
 		}
 		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateViewName(sql)));
-		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateTableName(sql)));
+		String createdTable = qualifyIfNotNull(SimpleSQLParser.findCreateTableName(sql));
+		addTable(listCreateTables, createdTable);
+		if (createdTable != null && ctasWithData && CTAS_PATTERN.matcher(code).find()) {
+			// CREATE TABLE AS SELECT fills the table
+			addTable(listOutputTables, createdTable);
+		}
+	}
+
+	/**
+	 * CREATE TABLE ... AS SELECT ... [WITH [NO] DATA | DEFINITION ONLY] (PostgreSQL, DB2, Exasol, Redshift):
+	 * removes the clause JSqlParser does not know and remembers if the table is filled.
+	 */
+	private String removeCtasDataClause(String sql) {
+		ctasWithData = true;
+		if (SimpleSQLParser.removeAllComments(sql).trim().toLowerCase().startsWith("create") == false) {
+			return sql;
+		}
+		Matcher m = CTAS_DATA_CLAUSE.matcher(sql);
+		if (m.find()) {
+			String clause = m.group(1).toLowerCase();
+			ctasWithData = m.group(2) == null && clause.startsWith("definition") == false;
+			return sql.substring(0, m.start());
+		}
+		return sql;
 	}
 	
 	private String qualifyIfNotNull(String name) {
@@ -306,6 +338,7 @@ public class StrictSQLParser {
 			analyseImportExport(sql);
 			return;
 		}
+		sql = removeCtasDataClause(sql);
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(
@@ -464,6 +497,10 @@ public class StrictSQLParser {
 		}
 		for (String tableName : tablesNamesFinder.getListTableNamesCreate()) {
 			addTable(listCreateTables, getFullQualifiedName(tableName));
+			if (stmt instanceof CreateTable && ((CreateTable) stmt).getSelect() != null && ctasWithData) {
+				// CREATE TABLE AS SELECT fills the table
+				addTable(listOutputTables, getFullQualifiedName(tableName));
+			}
 		}
 		for (String tableName : tablesNamesFinder.getListTableNamesOutput()) {
 			addTable(listOutputTables, getFullQualifiedName(tableName));
