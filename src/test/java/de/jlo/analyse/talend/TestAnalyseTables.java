@@ -302,7 +302,10 @@ public class TestAnalyseTables {
 		assertContains(out, "10.0.0.11..13", null, "stage.t1");
 		assertContains(in, "exahost", null, "dwh.dim_x");
 		assertEquals("Number read tables wrong", 16, in.size());
-		assertEquals("Number written tables wrong", 15, out.size());
+		// table names computed at runtime (globalMap): kept as written, not split, location of the connection
+		assertContains(out, "pghost", "dwh", "((string)globalmap.get(row1.name))");
+		assertContains(out, "pghost", "dwh", "job_ + (((integer)globalmap.get(tloop_1_current_iteration)) % 8)");
+		assertEquals("Number written tables wrong", 17, out.size());
 	}
 
 	@Test

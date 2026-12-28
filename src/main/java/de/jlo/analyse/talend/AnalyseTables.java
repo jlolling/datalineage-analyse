@@ -259,10 +259,23 @@ public class AnalyseTables {
 		return location.createTable(tableName);
 	}
 	
+	/**
+	 * @return true if the table name (context variables already replaced, quotes removed) is still a Java expression:
+	 * a method call, a cast or a concatenation, e.g. ((String)globalMap.get("name")) or "t_" + i
+	 */
+	static boolean isJavaExpression(String tableName) {
+		return tableName.indexOf('(') >= 0 || tableName.indexOf('+') >= 0 || tableName.toLowerCase().contains("globalmap");
+	}
+
 	private List<DatabaseTable> getDatabaseTables(DatabaseLocation location, String tableName) {
 		// quoted identifiers: "T", \"T\" (Java escaped), `t` (MySQL), [t] (MSSQL)
 		tableName = SQLCodeUtil.cleanupEnclosures(tableName.replace("\\\"", "\""));
 		List<DatabaseTable> list = new ArrayList<>();
+		if (isJavaExpression(tableName)) {
+			// the name is computed at runtime (e.g. from globalMap): kept as written, not split into database, schema and table
+			list.add(new DatabaseTable(location.getHost(), location.getDatabase(), tableName.trim()));
+			return list;
+		}
 		if (tableSeparator != null) {
 			String[] names = tableName.split(tableSeparator);
 			for (String name : names) {
