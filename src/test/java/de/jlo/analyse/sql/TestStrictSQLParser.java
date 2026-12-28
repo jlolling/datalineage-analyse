@@ -1646,4 +1646,19 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testCopyRedshiftAndPostgres() throws Exception {
+		StrictSQLParser p = parse("COPY sales.orders FROM 's3://bucket/orders/' IAM_ROLE 'arn:aws:iam::123:role/r' FORMAT AS PARQUET;\n"
+				+ "copy stage.events (id, ts, payload) from 's3://b/e/manifest' iam_role default manifest json 'auto' gzip timeformat 'auto';\n"
+				+ "COPY t1 FROM 's3://b/t1/' CREDENTIALS 'aws_access_key_id=a;aws_secret_access_key=b' DELIMITER '|' IGNOREHEADER 1 NOLOAD;\n"
+				+ "COPY \"Public\".\"T2\" FROM 'dynamodb://ProductCatalog' IAM_ROLE 'r' READRATIO 50;\n"
+				+ "COPY t3 FROM STDIN WITH (FORMAT csv);\n"
+				+ "COPY t4 TO '/tmp/t4.csv' WITH (FORMAT csv, HEADER);\n"
+				+ "COPY (SELECT o.id FROM core.orders o JOIN core.items i ON i.oid = o.id WHERE o.s = 'x') TO STDOUT WITH CSV");
+		// COPY ... FROM loads (not with NOLOAD), COPY ... TO unloads
+		assertEquals("[sales.orders, stage.events, Public.T2, dflt.t3]", p.getTablesWritten().toString());
+		assertEquals("[dflt.t4, core.orders, core.items]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }

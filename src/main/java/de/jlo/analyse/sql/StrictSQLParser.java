@@ -56,6 +56,9 @@ public class StrictSQLParser {
 	private static final Pattern COPY_INTO_PATTERN = Pattern.compile("^copy\\s+into\\s+('[^']*'|@[^\\s(]+|[^\\s(]+)\\s*(?:\\([^)]*\\))?\\s*from\\s+", Pattern.CASE_INSENSITIVE);
 	private static final Pattern COPY_VALIDATION_MODE = Pattern.compile("\\bvalidation_mode\\s*=", Pattern.CASE_INSENSITIVE);
 	private static final Pattern UNLOAD_PATTERN = Pattern.compile("^unload\\s*\\(\\s*'", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COPY_TABLE_PATTERN = Pattern.compile("^copy\\s+(?!into\\b)([^\\s(]+)\\s*(?:\\([^)]*\\))?\\s*(from|to)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COPY_QUERY_PATTERN = Pattern.compile("^copy\\s*\\(", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COPY_NOLOAD = Pattern.compile("\\bnoload\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -135,6 +138,46 @@ public class StrictSQLParser {
 			}
 		} else if (COPY_VALIDATION_MODE.matcher(code).find() == false) {
 			addTable(listOutputTables, getFullQualifiedName(target));
+		}
+		return true;
+	}
+
+	/**
+	 * Redshift (and PostgreSQL) COPY:
+	 * <ul>
+	 * <li>COPY table [(cols)] FROM {'s3://...' | 'dynamodb://...' | 'ssh manifest' | STDIN | 'file'} ...: the table is written
+	 * (not with NOLOAD, which only checks the files)</li>
+	 * <li>COPY table [(cols)] TO {'file' | STDOUT}: the table is read</li>
+	 * <li>COPY (select ...) TO ...: the tables of the query are read</li>
+	 * </ul>
+	 * Snowflake COPY INTO is handled by analyseCopyInto.
+	 * @return true if the statement is a COPY
+	 */
+	private boolean analyseCopy(String sql) {
+		String code = SimpleSQLParser.removeAllComments(sql).trim();
+		Matcher q = COPY_QUERY_PATTERN.matcher(code);
+		if (q.find()) {
+			String query = extractParenthesized(code.substring(q.end() - 1));
+			StrictSQLParser nested = createNestedParser(defaultSchema);
+			try {
+				nested.parseStatementFromCode(query);
+			} catch (Exception e) {
+				// the fallback of the nested parser has found the tables
+			}
+			for (String name : nested.getTablesRead()) {
+				addTable(listInputTables, name);
+			}
+			return true;
+		}
+		Matcher m = COPY_TABLE_PATTERN.matcher(code);
+		if (m.find() == false) {
+			return false;
+		}
+		String table = getFullQualifiedName(m.group(1));
+		if ("to".equalsIgnoreCase(m.group(2))) {
+			addTable(listInputTables, table);
+		} else if (COPY_NOLOAD.matcher(code.substring(m.end())).find() == false) {
+			addTable(listOutputTables, table);
 		}
 		return true;
 	}
@@ -371,7 +414,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			return;
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql) || analyseCopy(sql)) {
 			return;
 		}
 		if (CTAS_DATA_CLAUSE.matcher(sql).find()) {
@@ -587,7 +630,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql) || analyseCopy(sql)) {
 			parsedSQLCode = sql;
 			return;
 		}
