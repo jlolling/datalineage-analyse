@@ -1616,4 +1616,21 @@ public class TestStrictSQLParser {
 				StrictSQLParser.normalizeSnowflakeSyntax("select v:a.\"B c\"[2].d::string, s.$1:x from @st/p (file_format => 'f') s"));
 	}
 
+	@Test
+	public void testCopyIntoSnowflake() throws Exception {
+		StrictSQLParser p = parse("COPY INTO raw.orders FROM @stage.loads/orders/ FILE_FORMAT = (FORMAT_NAME = 'csv_fmt') PATTERN = '.*[.]csv' ON_ERROR = CONTINUE;\n"
+				+ "copy into t2 (id, name) from (select $1:id::number, $1:name::string from @my_stage/x.json t) file_format = (type = json);\n"
+				+ "COPY INTO \"DB\".\"S\".\"T3\" FROM 's3://bucket/path/' CREDENTIALS = (AWS_KEY_ID = 'x' AWS_SECRET_KEY = 'y') FILE_FORMAT = (TYPE = PARQUET);\n"
+				+ "COPY INTO t4 FROM @%t4 FILES = ('a.csv', 'b.csv') PURGE = TRUE;\n"
+				+ "COPY INTO t6 FROM @st/f.csv VALIDATION_MODE = RETURN_ERRORS;\n"
+				+ "COPY INTO @unload_stage/out/ FROM core.orders FILE_FORMAT = (TYPE = CSV) HEADER = TRUE;\n"
+				+ "copy into @~/export/ from (select o.id, c.name from core.orders o join core.customers c on c.id = o.cid where o.dt > '2024-01-01') overwrite = true;\n"
+				+ "COPY INTO 's3://bucket/unload/' FROM (SELECT * FROM core.t5) STORAGE_INTEGRATION = s3_int");
+		// load: the table is written (not with VALIDATION_MODE), the stages and files are no tables
+		assertEquals("[raw.orders, dflt.t2, DB.S.T3, dflt.t4]", p.getTablesWritten().toString());
+		// unload: the tables are read
+		assertEquals("[core.orders, core.customers, core.t5]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }

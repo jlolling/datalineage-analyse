@@ -53,6 +53,8 @@ public class StrictSQLParser {
 	private static final Pattern SNOWFLAKE_STAGE_OPTIONS = Pattern.compile("(?i)(\\b(?:from|join|using)\\s+dual)\\s*\\(\\s*(?:file_format|pattern)\\s*=>[^)]*\\)");
 	private static final Pattern SNOWFLAKE_JSON_PATH = Pattern.compile("(?<=[\\w)\\]\"])(?<!:):(?![:=])(?:\"[^\"]*\"|[A-Za-z_]\\w*)(?:\\.(?:\"[^\"]*\"|[A-Za-z_]\\w*)|\\[\\d+\\])*");
 	private static final Pattern SNOWFLAKE_QUALIFIED_POSITION = Pattern.compile("\\.\\$(\\d+)");
+	private static final Pattern COPY_INTO_PATTERN = Pattern.compile("^copy\\s+into\\s+('[^']*'|@[^\\s(]+|[^\\s(]+)\\s*(?:\\([^)]*\\))?\\s*from\\s+", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COPY_VALIDATION_MODE = Pattern.compile("\\bvalidation_mode\\s*=", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -91,6 +93,74 @@ public class StrictSQLParser {
 			addTable(listCreateTables, getFullQualifiedName(m.group(2)));
 		}
 		return true;
+	}
+
+	/**
+	 * Snowflake (also Databricks) COPY INTO:
+	 * <ul>
+	 * <li>load: COPY INTO table [(cols)] FROM {@stage | 'url' | (SELECT ... FROM @stage)} ...: the table is written</li>
+	 * <li>unload: COPY INTO {@stage | 'url'} FROM {table | (SELECT ...)} ...: the tables are read</li>
+	 * </ul>
+	 * With VALIDATION_MODE the files are only checked, nothing is loaded.
+	 * @return true if the statement is a COPY INTO
+	 */
+	private boolean analyseCopyInto(String sql) {
+		String code = SimpleSQLParser.removeAllComments(sql).trim();
+		Matcher m = COPY_INTO_PATTERN.matcher(code);
+		if (m.find() == false) {
+			return false;
+		}
+		String target = m.group(1);
+		boolean unload = target.startsWith("@") || target.startsWith("'");
+		String rest = code.substring(m.end()).trim();
+		String source = null;
+		if (rest.startsWith("(")) {
+			String query = extractParenthesized(rest);
+			StrictSQLParser nested = createNestedParser(defaultSchema);
+			try {
+				nested.parseStatementFromCode(normalizeSnowflakeSyntax(query));
+			} catch (Exception e) {
+				// the fallback of the nested parser has found the tables
+			}
+			for (String name : nested.getTablesRead()) {
+				addTable(listInputTables, name);
+			}
+		} else {
+			source = rest.split("[\\s;]")[0];
+		}
+		if (unload) {
+			if (source != null && source.startsWith("@") == false && source.startsWith("'") == false) {
+				addTable(listInputTables, getFullQualifiedName(source));
+			}
+		} else if (COPY_VALIDATION_MODE.matcher(code).find() == false) {
+			addTable(listOutputTables, getFullQualifiedName(target));
+		}
+		return true;
+	}
+
+	/**
+	 * @param code starts with (
+	 * @return the text inside the parentheses (quotes respected)
+	 */
+	private static String extractParenthesized(String code) {
+		int depth = 0;
+		boolean inString = false;
+		for (int i = 0; i < code.length(); i++) {
+			char c = code.charAt(i);
+			if (c == '\'') {
+				inString = !inString;
+			} else if (inString == false) {
+				if (c == '(') {
+					depth++;
+				} else if (c == ')') {
+					depth--;
+					if (depth == 0) {
+						return code.substring(1, i);
+					}
+				}
+			}
+		}
+		return code.substring(1);
 	}
 
 	/**
@@ -258,7 +328,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			return;
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql)) {
 			return;
 		}
 		if (CTAS_DATA_CLAUSE.matcher(sql).find()) {
@@ -268,7 +338,9 @@ public class StrictSQLParser {
 		sql = removeOnConflict(sql);
 		sql = normalizeSnowflakeSyntax(sql);
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
-			addTable(listInputTables, getFullQualifiedName(name));
+			if (name.equalsIgnoreCase("dual") == false) {
+				addTable(listInputTables, getFullQualifiedName(name));
+			}
 		}
 		if (SimpleSQLParser.removeAllComments(sql).trim().toLowerCase().startsWith("merge")) {
 			// MERGE ... USING source: a table, not a query or a Snowflake stage (@stage, already replaced by dual)
@@ -472,7 +544,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql)) {
 			parsedSQLCode = sql;
 			return;
 		}
