@@ -59,6 +59,8 @@ public class StrictSQLParser {
 	private static final Pattern COPY_TABLE_PATTERN = Pattern.compile("^copy\\s+(?!into\\b)([^\\s(]+)\\s*(?:\\([^)]*\\))?\\s*(from|to)\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern COPY_QUERY_PATTERN = Pattern.compile("^copy\\s*\\(", Pattern.CASE_INSENSITIVE);
 	private static final Pattern COPY_NOLOAD = Pattern.compile("\\bnoload\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern INSERT_ALL_PATTERN = Pattern.compile("^insert\\s+(?:all|first)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern INSERT_ALL_TARGET = Pattern.compile("\\binto\\s+([^\\s(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -178,6 +180,58 @@ public class StrictSQLParser {
 			addTable(listInputTables, table);
 		} else if (COPY_NOLOAD.matcher(code.substring(m.end())).find() == false) {
 			addTable(listOutputTables, table);
+		}
+		return true;
+	}
+
+	/**
+	 * Oracle multi table insert: INSERT {ALL | FIRST} [WHEN ... THEN] INTO t1 ... [ELSE] INTO t2 ... SELECT ...
+	 * All targets are written, the tables of the final query are read.
+	 * @return true if the statement is a multi table insert
+	 */
+	private boolean analyseInsertAll(String sql) {
+		String code = SimpleSQLParser.removeAllComments(sql).trim();
+		if (INSERT_ALL_PATTERN.matcher(code).find() == false) {
+			return false;
+		}
+		// the query starts with the first SELECT or WITH outside parentheses and strings
+		int queryStart = -1;
+		int depth = 0;
+		boolean inString = false;
+		String lower = code.toLowerCase();
+		for (int i = 0; i < code.length() && queryStart == -1; i++) {
+			char c = code.charAt(i);
+			if (c == '\'') {
+				inString = !inString;
+			} else if (inString == false) {
+				if (c == '(') {
+					depth++;
+				} else if (c == ')') {
+					depth--;
+				} else if (depth == 0 && (i == 0 || Character.isLetterOrDigit(code.charAt(i - 1)) == false)
+						&& (lower.startsWith("select", i) || lower.startsWith("with", i))) {
+					int end = i + (lower.startsWith("select", i) ? 6 : 4);
+					if (end >= code.length() || Character.isLetterOrDigit(code.charAt(end)) == false) {
+						queryStart = i;
+					}
+				}
+			}
+		}
+		String inserts = queryStart > 0 ? code.substring(0, queryStart) : code;
+		Matcher t = INSERT_ALL_TARGET.matcher(inserts);
+		while (t.find()) {
+			addTable(listOutputTables, getFullQualifiedName(t.group(1)));
+		}
+		if (queryStart > 0) {
+			StrictSQLParser nested = createNestedParser(defaultSchema);
+			try {
+				nested.parseStatementFromCode(code.substring(queryStart));
+			} catch (Exception e) {
+				// the fallback of the nested parser has found the tables
+			}
+			for (String name : nested.getTablesRead()) {
+				addTable(listInputTables, name);
+			}
 		}
 		return true;
 	}
@@ -414,7 +468,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			return;
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql) || analyseCopy(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql) || analyseCopy(sql) || analyseInsertAll(sql)) {
 			return;
 		}
 		if (CTAS_DATA_CLAUSE.matcher(sql).find()) {
@@ -630,7 +684,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql) || analyseCopy(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql) || analyseCopy(sql) || analyseInsertAll(sql)) {
 			parsedSQLCode = sql;
 			return;
 		}

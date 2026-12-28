@@ -1695,4 +1695,31 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testOracleMerge() throws Exception {
+		StrictSQLParser p = parse("MERGE INTO dwh.orders t USING stage.orders s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.amount = s.amount WHERE s.status <> 'X' DELETE WHERE s.status = 'X'\n"
+				+ "  WHEN NOT MATCHED THEN INSERT (id, amount) VALUES (s.id, s.amount) WHERE s.status <> 'X';\n"
+				+ "MERGE /*+ APPEND */ INTO dwh.customers t USING (SELECT c.id, c.name FROM stage.cust c JOIN dwh.regions r ON r.id = c.rid) s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.name = s.name;\n"
+				+ "MERGE INTO t3 USING (SELECT 1 id FROM dual) s ON (t3.id = s.id) WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)");
+		assertEquals("[dwh.orders, dwh.customers, dflt.t3]", p.getTablesWritten().toString());
+		// dual is no table
+		assertEquals("[stage.orders, stage.cust, dwh.regions]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testOracleInsertAll() throws Exception {
+		StrictSQLParser p = parse("INSERT ALL INTO t1 (a) VALUES (x) INTO t2 (b) VALUES (y) INTO dwh.t3 VALUES (x, y) SELECT x, y FROM stage.src;\n"
+				+ "INSERT ALL WHEN amount > 1000 THEN INTO big_orders (id) VALUES (id) WHEN amount <= 1000 THEN INTO small_orders (id) VALUES (id)\n"
+				+ "  SELECT o.id, o.amount FROM stage.orders o JOIN stage.items i ON i.oid = o.id;\n"
+				+ "INSERT FIRST WHEN status = 'A' THEN INTO active_c VALUES (id) ELSE INTO other_c VALUES (id) SELECT id, status FROM crm.customers;\n"
+				+ "insert /*+ append */ all into t7 values (1) into t8 values (2) select * from dual");
+		// all targets are written, the tables of the final query are read
+		assertEquals("[dflt.t1, dflt.t2, dwh.t3, dflt.big_orders, dflt.small_orders, dflt.active_c, dflt.other_c, dflt.t7, dflt.t8]", p.getTablesWritten().toString());
+		assertEquals("[stage.src, stage.orders, stage.items, crm.customers]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }
