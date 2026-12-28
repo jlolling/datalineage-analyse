@@ -1661,4 +1661,38 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testExasolImportAndMergeScript() throws Exception {
+		StrictSQLParser p = parse("-- Exasol load\n"
+				+ "IMPORT INTO stage.orders_imp (id, amount, status) FROM JDBC AT my_mysql_conn STATEMENT 'select id, amount, status from shop.orders where dt > ''2024-01-01''';\n"
+				+ "IMPORT INTO stage.cust_imp FROM ORA AT 'orahost:1521/ORCL' USER 'scott' IDENTIFIED BY 'tiger' TABLE crm.customers (id, name);\n"
+				+ "IMPORT INTO stage.files_imp FROM LOCAL CSV FILE '/tmp/f.csv' COLUMN SEPARATOR = ';' SKIP = 1;\n"
+				+ "MERGE INTO dwh.orders t USING stage.orders_imp s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.amount = s.amount WHERE s.status <> 'X' DELETE WHERE s.status = 'X'\n"
+				+ "  WHEN NOT MATCHED THEN INSERT VALUES (s.id, s.amount, s.status) WHERE s.status <> 'X';\n"
+				+ "MERGE INTO dwh.customers t USING (SELECT c.id, c.name, r.region FROM stage.cust_imp c JOIN dwh.regions r ON r.id = c.rid) s ON (t.id = s.id)\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.name = s.name, t.region = s.region\n"
+				+ "  WHEN NOT MATCHED THEN INSERT (id, name, region) VALUES (s.id, s.name, s.region);\n"
+				+ "MERGE INTO dwh.t3 t USING stage.s3 s ON t.id = s.id WHEN MATCHED THEN DELETE;\n"
+				+ "EXPORT (SELECT * FROM dwh.orders WHERE amount > 0) INTO EXA AT 'exa2:8563' USER 'sys' IDENTIFIED BY 'x' TABLE archive.orders TRUNCATE");
+		// local Exasol tables
+		assertEquals("[stage.orders_imp, stage.cust_imp, stage.files_imp, dwh.orders, dwh.customers, dwh.t3]", p.getTablesWritten().toString());
+		assertEquals("[stage.orders_imp, stage.cust_imp, dwh.regions, stage.s3, dwh.orders]", p.getTablesRead().toString());
+		// tables of the other databases
+		assertEquals(2, p.getRemoteTablesRead().size());
+		RemoteTable jdbc = p.getRemoteTablesRead().get(0);
+		assertEquals("JDBC", jdbc.getType());
+		assertTrue(jdbc.isConnectionName());
+		assertEquals("my_mysql_conn", jdbc.getConnection());
+		assertEquals("shop.orders", jdbc.getTableName());
+		RemoteTable ora = p.getRemoteTablesRead().get(1);
+		assertEquals("ORA", ora.getType());
+		assertEquals("orahost:1521/ORCL", ora.getConnection());
+		assertEquals("crm.customers", ora.getTableName());
+		assertEquals(1, p.getRemoteTablesWritten().size());
+		assertEquals("archive.orders", p.getRemoteTablesWritten().get(0).getTableName());
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertNull(p.getParserErrorLog());
+	}
+
 }
