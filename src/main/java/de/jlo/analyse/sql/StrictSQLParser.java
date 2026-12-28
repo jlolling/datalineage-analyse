@@ -45,6 +45,7 @@ public class StrictSQLParser {
 	private static final Pattern INSERT_PARTITION_PATTERN = Pattern.compile("(\\binsert\\s+into\\s+[^\\s(]+)\\s+partition\\s*\\([^)]*\\)(?:\\s+if\\s+not\\s+exists)?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern MULTI_INSERT_PATTERN = Pattern.compile("^from\\s+(.+?)\\s+insert\\s+(?:overwrite|into)\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern MULTI_INSERT_TARGET_PATTERN = Pattern.compile("\\binsert\\s+(?:overwrite\\s+(?:into\\s+)?|into\\s+)(?:table\\s+)?([^\\s(]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern ON_CONFLICT_PATTERN = Pattern.compile("\\bon\\s+conflict\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -257,6 +258,7 @@ public class StrictSQLParser {
 			sql = removeCtasDataClause(sql);
 		}
 		sql = normalizeInsertOverwrite(sql);
+		sql = removeOnConflict(sql);
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
@@ -318,6 +320,26 @@ public class StrictSQLParser {
 		result = INSERT_OVERWRITE_PATTERN.matcher(result).replaceAll("INSERT INTO ");
 		result = INSERT_PARTITION_PATTERN.matcher(result).replaceAll("$1");
 		return result;
+	}
+
+	/**
+	 * PostgreSQL INSERT ... ON CONFLICT [(target)] [ON CONSTRAINT c] DO NOTHING | DO UPDATE SET ...:
+	 * JSqlParser fails with a join directly before it or an expression as target and does not see
+	 * subqueries in DO UPDATE. The clause is removed, the tables of its subqueries are read.
+	 */
+	private String removeOnConflict(String sql) {
+		String code = SimpleSQLParser.removeAllComments(sql).trim().toLowerCase();
+		if (code.startsWith("insert") == false && code.startsWith("with") == false) {
+			return sql;
+		}
+		Matcher m = ON_CONFLICT_PATTERN.matcher(sql);
+		if (m.find() == false) {
+			return sql;
+		}
+		for (String name : SimpleSQLParser.findFromTables(sql.substring(m.end()))) {
+			addTable(listInputTables, getFullQualifiedName(name));
+		}
+		return sql.substring(0, m.start());
 	}
 
 	/**
@@ -392,6 +414,7 @@ public class StrictSQLParser {
 			return;
 		}
 		sql = normalizeInsertOverwrite(sql);
+		sql = removeOnConflict(sql);
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(

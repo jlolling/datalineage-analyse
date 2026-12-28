@@ -1544,4 +1544,21 @@ public class TestStrictSQLParser {
 		assertEquals("[dflt.s1]", p.getTablesRead().toString());
 	}
 
+	@Test
+	public void testInsertOnConflictPostgres() throws Exception {
+		StrictSQLParser p = parse("INSERT INTO t1 (id, a) VALUES (1, 'x') ON CONFLICT DO NOTHING;\n"
+				+ "insert into core.t2 (id, a) select id, a from s2 on conflict (id) do nothing;\n"
+				+ "INSERT INTO t3 (id, a) SELECT s.id, s.a FROM s3 s JOIN s4 ON s4.id = s.id ON CONFLICT (id) DO UPDATE SET a = EXCLUDED.a;\n"
+				+ "INSERT INTO t4 AS t (id, a) VALUES (1, 2) ON CONFLICT ON CONSTRAINT t4_pk DO UPDATE SET a = t.a + EXCLUDED.a WHERE t.a < 10;\n"
+				+ "insert into t5 (id, a) select id, a from s5 on conflict (id) where a is not null do update set a = excluded.a;\n"
+				+ "INSERT INTO t6 (id, a) SELECT id, a FROM s6 ON CONFLICT (id) DO UPDATE SET a = (SELECT max(a) FROM s7 WHERE s7.id = EXCLUDED.id);\n"
+				+ "INSERT INTO t8 (id) VALUES (1) ON CONFLICT (id) DO NOTHING RETURNING id;\n"
+				+ "with src as (select * from s9) insert into t9 select * from src on conflict (id) do update set a = excluded.a, b = excluded.b;\n"
+				+ "INSERT INTO t10 (id, a) VALUES (1, 2) ON CONFLICT (lower(a)) DO NOTHING");
+		assertEquals("[dflt.t1, core.t2, dflt.t3, dflt.t4, dflt.t5, dflt.t6, dflt.t8, dflt.t9, dflt.t10]", p.getTablesWritten().toString());
+		// the subquery of DO UPDATE is read too, EXCLUDED is no table
+		assertEquals("[dflt.s2, dflt.s3, dflt.s4, dflt.s5, dflt.s7, dflt.s6, dflt.s9]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }
