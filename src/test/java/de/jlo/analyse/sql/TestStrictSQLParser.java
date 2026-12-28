@@ -1367,4 +1367,32 @@ public class TestStrictSQLParser {
 		assertEquals("[dflt.old_t]", p.getTablesDropped().toString());
 	}
 
+	@Test
+	public void testAlterTableRename() throws Exception {
+		StrictSQLParser p = parse("ALTER TABLE core.a RENAME TO b;\nalter table c rename to x.d;\nALTER TABLE e RENAME COLUMN x TO y;\nALTER TABLE f ADD COLUMN z int");
+		// the renamed table stays in its schema
+		assertEquals("[core.a, dflt.c]", p.getTablesDropped().toString());
+		assertEquals("[core.b, x.d]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testRenameTable() throws Exception {
+		StrictSQLParser p = parse("RENAME TABLE a TO b, s.c TO s.d");
+		assertEquals("[dflt.a, s.c]", p.getTablesDropped().toString());
+		assertEquals("[dflt.b, s.d]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testAlterTableRenameFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("alter table if exists core.Old_A rename to New_A");
+		assertEquals("[core.old_a]", p.getTablesDropped().toString());
+		assertEquals("[core.new_a]", p.getTablesCreated().toString());
+		p.reset();
+		p.parseStatementFromCodeSimple("rename table a to b, c to d;");
+		assertEquals("[dflt.a, dflt.c]", p.getTablesDropped().toString());
+		assertEquals("[dflt.b, dflt.d]", p.getTablesCreated().toString());
+	}
+
 }

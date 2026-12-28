@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -16,6 +17,11 @@ import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.Statements;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.view.CreateView;
+import net.sf.jsqlparser.statement.alter.Alter;
+import net.sf.jsqlparser.statement.alter.AlterExpression;
+import net.sf.jsqlparser.statement.alter.AlterOperation;
+import net.sf.jsqlparser.statement.alter.RenameTableStatement;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.statement.insert.Insert;
@@ -28,6 +34,8 @@ import net.sf.jsqlparser.statement.upsert.Upsert;
 public class StrictSQLParser {
 	
 	private static final Pattern DROP_TABLE_PATTERN = Pattern.compile("^drop\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern ALTER_RENAME_PATTERN = Pattern.compile("^alter\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)\\s+rename\\s+to\\s+([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
 	private List<String> listOutputTables = new ArrayList<>();
@@ -45,6 +53,26 @@ public class StrictSQLParser {
 	private String parsedSQLCode = null;
 	
 	public StrictSQLParser() {}
+	
+	/**
+	 * A renamed table is dropped with its old name and created with its new name.
+	 * @param oldName the table renamed
+	 * @param newName the new name
+	 * @param keepSchema ALTER TABLE s.a RENAME TO b: the table stays in schema s (Oracle, PostgreSQL),
+	 * with RENAME TABLE an unqualified new name is in the default schema (MySQL, Exasol)
+	 */
+	private void addRename(String oldName, String newName, boolean keepSchema) {
+		String oldQualified = getFullQualifiedName(oldName);
+		String newQualified;
+		int pos = oldQualified.lastIndexOf('.');
+		if (keepSchema && newName.indexOf('.') == -1 && pos > 0) {
+			newQualified = SQLCodeUtil.cleanupEnclosures(oldQualified.substring(0, pos + 1) + SQLCodeUtil.cleanupEnclosures(newName));
+		} else {
+			newQualified = getFullQualifiedName(newName);
+		}
+		addTable(listDropTables, oldQualified);
+		addTable(listCreateTables, newQualified);
+	}
 	
 	private String getFullQualifiedName(String name) {
 		if (defaultSchema != null) {
@@ -131,6 +159,19 @@ public class StrictSQLParser {
 		Matcher drop = DROP_TABLE_PATTERN.matcher(code);
 		if (drop.find()) {
 			addTable(listDropTables, getFullQualifiedName(drop.group(1)));
+		}
+		Matcher alterRename = ALTER_RENAME_PATTERN.matcher(code);
+		if (alterRename.find()) {
+			addRename(alterRename.group(1), alterRename.group(2), true);
+		}
+		Matcher renameTable = RENAME_TABLE_PATTERN.matcher(code);
+		if (renameTable.find()) {
+			for (String pair : renameTable.group(1).split(",")) {
+				String[] names = pair.trim().replaceAll(";\\s*$", "").split("(?i)\\s+to\\s+");
+				if (names.length == 2) {
+					addRename(names[0].trim(), names[1].trim(), false);
+				}
+			}
 		}
 		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateViewName(sql)));
 		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateTableName(sql)));
@@ -271,6 +312,23 @@ public class StrictSQLParser {
 	}
 	
 	private void analyseStatement(Statement stmt) {
+		if (stmt instanceof Alter) {
+			Alter alter = (Alter) stmt;
+			if (alter.getAlterExpressions() != null) {
+				for (AlterExpression e : alter.getAlterExpressions()) {
+					if (e.getOperation() == AlterOperation.RENAME_TABLE && e.getNewTableName() != null) {
+						addRename(alter.getTable().getFullyQualifiedName(), e.getNewTableName(), true);
+					}
+				}
+			}
+			return;
+		}
+		if (stmt instanceof RenameTableStatement) {
+			for (Map.Entry<Table, Table> e : ((RenameTableStatement) stmt).getTableNames()) {
+				addRename(e.getKey().getFullyQualifiedName(), e.getValue().getFullyQualifiedName(), false);
+			}
+			return;
+		}
 		if (stmt instanceof Drop) {
 			Drop drop = (Drop) stmt;
 			if ("TABLE".equalsIgnoreCase(drop.getType()) && drop.getName() != null) {
