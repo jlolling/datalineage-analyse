@@ -99,7 +99,7 @@ public class DatabaseLocationResolver {
 			// without schema Oracle uses the schema of the user
 			schema = getValue(c, "USER");
 		}
-		return new DatabaseLocation(host, database, schema);
+		return DatabaseLocation.oracle(host, database, schema);
 	}
 
 	private DatabaseLocation resolveJdbc(Component c, String jdbcUrlAttribute) throws Exception {
@@ -171,7 +171,7 @@ public class DatabaseLocationResolver {
 	public static DatabaseLocation remoteLocation(String type, String connection, boolean connectionName, String user) {
 		String oracleSchema = "ORA".equalsIgnoreCase(type) ? user : null;
 		if (connection == null || connectionName) {
-			return new DatabaseLocation(null, null, oracleSchema);
+			return "ORA".equalsIgnoreCase(type) ? DatabaseLocation.oracle(null, null, oracleSchema) : new DatabaseLocation(null, null, null);
 		}
 		switch (type.toUpperCase()) {
 		case "EXA": {
@@ -184,7 +184,7 @@ public class DatabaseLocationResolver {
 		}
 		case "ORA": {
 			DatabaseLocation loc = JdbcUrlParser.parseOracle(connection);
-			return new DatabaseLocation(loc.getHost(), loc.getDatabase(), oracleSchema);
+			return DatabaseLocation.oracle(loc.getHost(), loc.getDatabase(), oracleSchema);
 		}
 		case "JDBC":
 			return JdbcUrlParser.parse(connection);

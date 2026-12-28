@@ -50,7 +50,7 @@ public class TestTemplatesGenerated {
 
 		/**
 		 * Compiles the generated code in a frame and runs it.
-		 * @return rows "T|JOB_NAME|TABLE_NAME|DATABASE|LOCATION|IO_TYPE" and "C|PARENT_JOB|CHILD_JOB"
+		 * @return rows "T|JOB_NAME|SCHEMA.TABLE_NAME|DATABASE|LOCATION|IO_TYPE" and "C|PARENT_JOB|CHILD_JOB"
 		 */
 		@SuppressWarnings("unchecked")
 		List<String> run(Map<String, Object> globalMap) throws Exception {
@@ -58,7 +58,7 @@ public class TestTemplatesGenerated {
 			String src = "package jobgen;\n"
 					+ "import java.util.List;\n"
 					+ "public class " + className + " implements java.util.function.Function<java.util.Map<String, Object>, java.util.List<String>> {\n"
-					+ "public static class tablesStruct { public String JOB_NAME; public String TABLE_NAME; public String DATABASE; public String LOCATION; public String IO_TYPE; }\n"
+					+ "public static class tablesStruct { public String JOB_NAME; public String DATABASE; public String SCHEMA; public String TABLE_NAME; public String LOCATION; public String IO_TYPE; }\n"
 					+ "public static class chainStruct { public String PARENT_JOB; public String CHILD_JOB; }\n"
 					+ "public java.util.List<String> apply(java.util.Map<String, Object> globalMap) {\n"
 					+ "try { return run(globalMap); } catch (Exception e) { throw new RuntimeException(e); }\n}\n"
@@ -66,7 +66,7 @@ public class TestTemplatesGenerated {
 					+ "java.util.List<String> result = new java.util.ArrayList<>();\n"
 					+ "tablesStruct tables = null;\nchainStruct chain = null;\n"
 					+ begin() + "\n"
-					+ "if (tables != null) { result.add(\"T|\" + tables.JOB_NAME + \"|\" + tables.TABLE_NAME + \"|\" + tables.DATABASE + \"|\" + tables.LOCATION + \"|\" + tables.IO_TYPE); }\n"
+					+ "if (tables != null) { result.add(\"T|\" + tables.JOB_NAME + \"|\" + (tables.SCHEMA != null ? tables.SCHEMA + \".\" : \"\") + tables.TABLE_NAME + \"|\" + tables.DATABASE + \"|\" + tables.LOCATION + \"|\" + tables.IO_TYPE); }\n"
 					+ "if (chain != null) { result.add(\"C|\" + chain.PARENT_JOB + \"|\" + chain.CHILD_JOB); }\n"
 					+ component.generate(JetComponent.END, node) + "\n"
 					+ "return result;\n}\n}\n";
@@ -81,8 +81,9 @@ public class TestTemplatesGenerated {
 		job.node.setParam("DEFAULT_CONTEXT", "\"production,Default\"");
 		Map<String, Object> globalMap = new HashMap<>();
 		List<String> rows = job.run(globalMap);
-		assertTrue(rows.contains("T|test_oracle_tables|scott.emp|orcl|orahost1/orcl|read"));
-		assertTrue(rows.contains("T|test_oracle_tables|dwh_core.fact_sales|dwh|orarac/dwh|write"));
+		// Oracle: SCHEMA is the instance, DATABASE null
+		assertTrue(rows.toString(), rows.contains("T|test_oracle_tables|orcl.emp|null|orahost1/orcl|read"));
+		assertTrue(rows.contains("T|test_oracle_tables|dwh.fact_sales|null|orarac/dwh|write"));
 		assertTrue(rows.contains("T|test_db_types|t_vertica|null|null|create"));
 		assertTrue(rows.contains("C|test_job_chain|test_child_job1"));
 		assertTrue(rows.contains("C|test_job_chain|test_child_job2"));

@@ -147,19 +147,19 @@ public class JdbcUrlParser {
 	 */
 	public static DatabaseLocation parseOracle(String url) {
 		if (url == null || url.trim().isEmpty()) {
-			return new DatabaseLocation(null, null, null);
+			return DatabaseLocation.oracle(null, null, null);
 		}
 		String s = url.trim();
 		int pos = s.lastIndexOf('@');
 		if (pos >= 0) {
 			s = s.substring(pos + 1).trim();
 		} else if (s.toLowerCase(Locale.ROOT).startsWith("jdbc:")) {
-			return new DatabaseLocation(null, null, null);
+			return DatabaseLocation.oracle(null, null, null);
 		}
 		if (s.startsWith("(")) {
 			String host = find(DESCRIPTION_HOST, s);
 			String database = find(DESCRIPTION_DB, s);
-			return new DatabaseLocation(host, database, null);
+			return DatabaseLocation.oracle(host, database, null);
 		}
 		if (s.startsWith("//")) {
 			s = s.substring(2);
@@ -172,11 +172,11 @@ public class JdbcUrlParser {
 			String database = m.group(3);
 			if (port == null && database == null) {
 				// only a TNS alias
-				return new DatabaseLocation(null, host, null);
+				return DatabaseLocation.oracle(null, host, null);
 			}
-			return new DatabaseLocation(host, database, null);
+			return DatabaseLocation.oracle(host, database, null);
 		}
-		return new DatabaseLocation(null, null, null);
+		return DatabaseLocation.oracle(null, null, null);
 	}
 
 	private static String find(Pattern p, String s) {

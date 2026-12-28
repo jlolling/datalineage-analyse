@@ -279,7 +279,7 @@ public class AnalyseTables {
 		List<DatabaseTable> list = new ArrayList<>();
 		if (isJavaExpression(tableName)) {
 			// the name is computed at runtime (e.g. from globalMap): kept as written, not split into database, schema and table
-			list.add(new DatabaseTable(location.getHost(), location.getDatabase(), tableName.trim()));
+			list.add(location.createTableAsWritten(tableName.trim()));
 			return list;
 		}
 		if (tableSeparator != null) {

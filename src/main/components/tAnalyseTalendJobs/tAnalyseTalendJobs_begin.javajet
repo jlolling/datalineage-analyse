@@ -59,8 +59,9 @@
 		if (<%=cid%>.hasCurrentTable()) {
 			<%=connTablesName%> = new <%=connTablesName%>Struct();
 			<%=connTablesName%>.JOB_NAME = <%=cid%>.getCurrentTable().getJobName();
-			<%=connTablesName%>.TABLE_NAME = <%=cid%>.getCurrentTable().getTableName();
 			<%=connTablesName%>.DATABASE = <%=cid%>.getCurrentTable().getDatabase();
+			<%=connTablesName%>.SCHEMA = <%=cid%>.getCurrentTable().getSchema();
+			<%=connTablesName%>.TABLE_NAME = <%=cid%>.getCurrentTable().getTableName();
 			<%=connTablesName%>.LOCATION = <%=cid%>.getCurrentTable().getLocation();
 			<%=connTablesName%>.IO_TYPE = <%=cid%>.getCurrentTable().getIoType();
 			countTables_<%=cid%>++;

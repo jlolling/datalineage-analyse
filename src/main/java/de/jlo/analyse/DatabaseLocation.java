@@ -15,6 +15,7 @@ public class DatabaseLocation {
 	private final String schema;
 	private final boolean structured;
 	private final boolean schemaIsDatabase;
+	private boolean oracle = false;
 
 	/**
 	 * Location with database name as own field.
@@ -29,6 +30,16 @@ public class DatabaseLocation {
 		this.schema = emptyToNull(schema);
 		this.structured = structured;
 		this.schemaIsDatabase = schemaIsDatabase;
+	}
+
+	/**
+	 * Location of an Oracle database: the database is the instance (SID, service name or TNS alias),
+	 * the schema the default schema (the user).
+	 */
+	public static DatabaseLocation oracle(String host, String instance, String schema) {
+		DatabaseLocation loc = new DatabaseLocation(host, instance, schema, true, false);
+		loc.oracle = true;
+		return loc;
 	}
 
 	/**
@@ -74,6 +85,13 @@ public class DatabaseLocation {
 	}
 
 	/**
+	 * @return true for an Oracle database: the database is the instance
+	 */
+	public boolean isOracle() {
+		return oracle;
+	}
+
+	/**
 	 * @return true if database and schema are the same (MySQL, MariaDB)
 	 */
 	public boolean isSchemaIsDatabase() {
@@ -87,13 +105,27 @@ public class DatabaseLocation {
 	 * @param table the table of the parser
 	 * @return the table
 	 */
+	/**
+	 * Builds the table for a name that is kept as written (e.g. computed at runtime), with host and database of this location.
+	 * @param tableName the name
+	 * @return the table
+	 */
+	public DatabaseTable createTableAsWritten(String tableName) {
+		return tag(new DatabaseTable(host, database, tableName));
+	}
+
+	private DatabaseTable tag(DatabaseTable t) {
+		t.setOracle(oracle);
+		return t;
+	}
+
 	public DatabaseTable createTable(SQLTable table) {
 		if (structured == false) {
 			// legacy: the database is part of the name
-			return new DatabaseTable(host, database, table.toString());
+			return tag(new DatabaseTable(host, database, table.toString()));
 		}
 		String name = table.getSchemaName() != null ? table.getSchemaName() + "." + table.getTableName() : table.getTableName();
-		return new DatabaseTable(host, table.getDatabaseName() != null ? table.getDatabaseName() : database, name);
+		return tag(new DatabaseTable(host, table.getDatabaseName() != null ? table.getDatabaseName() : database, name));
 	}
 
 	/**
@@ -108,14 +140,14 @@ public class DatabaseLocation {
 			int firstDot = tableName.indexOf('.');
 			if (schemaIsDatabase) {
 				if (firstDot > 0) {
-					return new DatabaseTable(host, tableName.substring(0, firstDot), tableName.substring(firstDot + 1));
+					return tag(new DatabaseTable(host, tableName.substring(0, firstDot), tableName.substring(firstDot + 1)));
 				}
 			} else if (firstDot > 0 && tableName.indexOf('.', firstDot + 1) > firstDot + 1) {
 				// database.schema.table
-				return new DatabaseTable(host, tableName.substring(0, firstDot), tableName.substring(firstDot + 1));
+				return tag(new DatabaseTable(host, tableName.substring(0, firstDot), tableName.substring(firstDot + 1)));
 			}
 		}
-		return new DatabaseTable(host, database, tableName);
+		return tag(new DatabaseTable(host, database, tableName));
 	}
 
 	@Override

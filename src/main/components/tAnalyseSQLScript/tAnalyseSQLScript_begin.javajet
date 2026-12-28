@@ -1,0 +1,70 @@
+<%@ jet 
+	imports="
+		org.talend.core.model.process.INode 
+		org.talend.core.model.process.ElementParameterParser  
+		org.talend.core.model.process.IConnection
+		org.talend.core.model.process.IConnectionCategory
+		org.talend.designer.codegen.config.CodeGeneratorArgument
+		java.util.List
+	" 
+%>
+<% 
+	CodeGeneratorArgument codeGenArgument = (CodeGeneratorArgument) argument;
+	INode node = (INode) codeGenArgument.getArgument();
+	String cid = node.getUniqueName();
+	String scriptPath = ElementParameterParser.getValue(node, "__SCRIPT_PATH__");
+	String filePattern = ElementParameterParser.getValue(node, "__FILE_PATTERN__");
+	boolean includeSubFolders = "true".equals(ElementParameterParser.getValue(node, "__INCLUDE_SUB_FOLDERS__"));
+	String defaultDatabase = ElementParameterParser.getValue(node, "__DEFAULT_DATABASE__");
+	String defaultSchema = ElementParameterParser.getValue(node, "__DEFAULT_SCHEMA__");
+	boolean schemaIsDatabase = "true".equals(ElementParameterParser.getValue(node, "__SCHEMA_IS_DATABASE__"));
+	boolean dieOnError = "true".equals(ElementParameterParser.getValue(node, "__DIE_ON_ERROR__"));
+	String encoding = ElementParameterParser.getValue(node, "__ENCODING__");
+	String connName = null;
+	List<? extends IConnection> conns = node.getOutgoingConnections("FLOW");
+	if (conns != null && conns.size() > 0) {
+		IConnection connTemp = conns.get(0);
+		if (connTemp.getLineStyle().hasConnectionCategory(IConnectionCategory.DATA)) {
+			connName = connTemp.getName();
+		}
+	}
+%>
+	de.jlo.analyse.sql.AnalyseSQLScripts <%=cid%> = new de.jlo.analyse.sql.AnalyseSQLScripts(<%=scriptPath%>);
+<%	if (filePattern != null && filePattern.replace("\"", "").trim().isEmpty() == false) { %>
+	<%=cid%>.setFilePattern(<%=filePattern%>);
+<%	} %>
+	<%=cid%>.setIncludeSubFolders(<%=includeSubFolders%>);
+<%	if (defaultDatabase != null && defaultDatabase.replace("\"", "").trim().isEmpty() == false) { %>
+	<%=cid%>.setDefaultDatabase(<%=defaultDatabase%>);
+<%	} %>
+<%	if (defaultSchema != null && defaultSchema.replace("\"", "").trim().isEmpty() == false) { %>
+	<%=cid%>.setDefaultSchema(<%=defaultSchema%>);
+<%	} %>
+	<%=cid%>.setSchemaIsDatabase(<%=schemaIsDatabase%>);
+<%	if (encoding != null && encoding.replace("\"", "").trim().isEmpty() == false) { %>
+	<%=cid%>.setEncoding(<%=encoding%>);
+<%	} %>
+	<%=cid%>.setDieOnError(<%=dieOnError%>);
+	try {
+		<%=cid%>.analyse();
+	} catch (Exception e) {
+		globalMap.put("<%=cid%>_ERROR_MESSAGE", e.getMessage());
+		throw e;
+	}
+	globalMap.put("<%=cid%>_NB_SCRIPTS", <%=cid%>.getCountScripts());
+	globalMap.put("<%=cid%>_NB_ERRORS", <%=cid%>.getErrors().size());
+	globalMap.put("<%=cid%>_NB_PARSER_ERRORS", <%=cid%>.getParserErrors().size());
+	if (<%=cid%>.getErrorMessage() != null) {
+		globalMap.put("<%=cid%>_ERROR_MESSAGE", <%=cid%>.getErrorMessage());
+	}
+	int nbLine_<%=cid%> = 0;
+	while (<%=cid%>.next()) {
+		nbLine_<%=cid%>++;
+<%	if (connName != null) { %>
+		<%=connName%> = new <%=connName%>Struct();
+		<%=connName%>.SCRIPT = <%=cid%>.getCurrentTable().getScript();
+		<%=connName%>.DATABASE = <%=cid%>.getCurrentTable().getDatabase();
+		<%=connName%>.SCHEMA = <%=cid%>.getCurrentTable().getSchema();
+		<%=connName%>.TABLE_NAME = <%=cid%>.getCurrentTable().getTableName();
+		<%=connName%>.IO_TYPE = <%=cid%>.getCurrentTable().getIoType();
+<%	} %>

@@ -8,6 +8,7 @@ public class DatabaseTable {
 	private String tableName = null;
 	private String databaseHost = null;
 	private String databaseName = null;
+	private boolean oracle = false;
 
 	public DatabaseTable(String host, String table) {
 		this(host, null, table);
@@ -137,6 +138,20 @@ public class DatabaseTable {
 	 */
 	public String getDatabaseName() {
 		return databaseName;
+	}
+
+	/**
+	 * @return true for a table of an Oracle database: the database name is the instance (SID, service name, TNS alias)
+	 */
+	public boolean isOracle() {
+		return oracle;
+	}
+
+	/**
+	 * @param oracle true for a table of an Oracle database (not part of equals and hashCode)
+	 */
+	public void setOracle(boolean oracle) {
+		this.oracle = oracle;
 	}
 
 }
