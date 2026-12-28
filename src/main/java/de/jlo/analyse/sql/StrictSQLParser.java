@@ -29,6 +29,9 @@ public class StrictSQLParser {
 	private List<String> listCreateTables = new ArrayList<>();
 	private List<String> listCreateTempTables = new ArrayList<>();
 	private List<String> listFunctions = new ArrayList<>();
+	private List<RemoteTable> listRemoteTablesRead = new ArrayList<>();
+	private List<RemoteTable> listRemoteTablesWritten = new ArrayList<>();
+	private List<RemoteTable> listRemoteTablesCreated = new ArrayList<>();
 	private String defaultSchema = null;
 	private StringBuilder errorText = new StringBuilder();
 	private long timeout = 10000l;
@@ -56,6 +59,9 @@ public class StrictSQLParser {
 		listCreateTables = new ArrayList<>();
 		listCreateTempTables = new ArrayList<>();
 		listFunctions = new ArrayList<>();
+		listRemoteTablesRead = new ArrayList<>();
+		listRemoteTablesWritten = new ArrayList<>();
+		listRemoteTablesCreated = new ArrayList<>();
 		errorText = new StringBuilder();
 		parsedSQLCode = null;
 	}
@@ -127,6 +133,12 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
 		}
+		if (ExasolImportExportParser.isImportOrExport(sql)) {
+			// Exasol IMPORT and EXPORT are not known by JSqlParser
+			parsedSQLCode = sql;
+			analyseImportExport(sql);
+			return;
+		}
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(
@@ -152,6 +164,77 @@ public class StrictSQLParser {
 		}
 		for (Statement stmt : statements) {
 			analyseStatement(stmt);
+		}
+	}
+	
+	/**
+	 * Exasol IMPORT / EXPORT: the local tables go to the lists of this parser,
+	 * the tables of the other database (EXA, ORA, JDBC) to the remote lists.
+	 * The statements inside (EXPORT (select ...), STATEMENT '...', CREATED BY '...') are parsed too.
+	 */
+	private void analyseImportExport(String sql) throws Exception {
+		ExasolImportExportParser p = new ExasolImportExportParser();
+		p.parse(sql);
+		Exception error = null;
+		for (String name : p.getLocalRead()) {
+			addTable(listInputTables, getFullQualifiedName(name));
+		}
+		for (String name : p.getLocalWritten()) {
+			addTable(listOutputTables, getFullQualifiedName(name));
+		}
+		for (String query : p.getLocalQueries()) {
+			StrictSQLParser local = createNestedParser(defaultSchema);
+			try {
+				local.parseStatementFromCode(query);
+			} catch (Exception e) {
+				error = e;
+			}
+			for (String name : local.getTablesRead()) {
+				addTable(listInputTables, name);
+			}
+		}
+		if (p.getRemoteType() != null) {
+			for (String name : p.getRemoteRead()) {
+				addRemoteTable(listRemoteTablesRead, p, name);
+			}
+			for (String name : p.getRemoteWritten()) {
+				addRemoteTable(listRemoteTablesWritten, p, name);
+			}
+			for (String statement : p.getRemoteStatements()) {
+				// the default schema of the remote database is set later with its location
+				StrictSQLParser remote = createNestedParser(null);
+				try {
+					remote.parseStatementFromCode(statement);
+				} catch (Exception e) {
+					error = e;
+				}
+				for (String name : remote.getTablesRead()) {
+					addRemoteTable(listRemoteTablesRead, p, name);
+				}
+				for (String name : remote.getTablesWritten()) {
+					addRemoteTable(listRemoteTablesWritten, p, name);
+				}
+				for (String name : remote.getTablesCreated()) {
+					addRemoteTable(listRemoteTablesCreated, p, name);
+				}
+			}
+		}
+		if (error != null) {
+			throw error;
+		}
+	}
+	
+	private StrictSQLParser createNestedParser(String schema) {
+		StrictSQLParser nested = new StrictSQLParser();
+		nested.setDefaultSchema(schema);
+		nested.setTimeout(timeout);
+		return nested;
+	}
+	
+	private static void addRemoteTable(List<RemoteTable> list, ExasolImportExportParser p, String name) {
+		RemoteTable t = new RemoteTable(p.getRemoteType(), p.getConnection(), p.isConnectionName(), p.getUser(), SQLCodeUtil.cleanupEnclosures(name));
+		if (list.contains(t) == false) {
+			list.add(t);
 		}
 	}
 	
@@ -242,6 +325,21 @@ public class StrictSQLParser {
 	
 	public List<String> getTablesCreated() {
 		return listCreateTables;
+	}
+
+	/** @return tables of another database read by an Exasol IMPORT */
+	public List<RemoteTable> getRemoteTablesRead() {
+		return listRemoteTablesRead;
+	}
+
+	/** @return tables of another database written by an Exasol EXPORT */
+	public List<RemoteTable> getRemoteTablesWritten() {
+		return listRemoteTablesWritten;
+	}
+
+	/** @return tables of another database created by an Exasol EXPORT (CREATED BY) */
+	public List<RemoteTable> getRemoteTablesCreated() {
+		return listRemoteTablesCreated;
 	}
 
 	public String getDefaultSchema() {

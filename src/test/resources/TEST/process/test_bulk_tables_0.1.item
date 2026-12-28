@@ -188,4 +188,18 @@
     <elementParameter field="TEXT" name="SOURCE_SCHEMA_DB" value="&quot;x&quot;"/>
     <elementParameter field="TEXT" name="SOURCE_TABLE" value="&quot;hidden_file_src&quot;"/>
   </node>
+  <node componentName="tExasolRow" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tExasolRow_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;exa9:8563&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;STAGE9&quot;"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;IMPORT INTO imp_rows FROM ORA AT 'orarem:1521/REMSVC' USER 'scott' IDENTIFIED BY 'x' TABLE emp&quot;"/>
+  </node>
+  <node componentName="tExasolRow" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tExasolRow_2"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;exa9:8563&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;STAGE9&quot;"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;EXPORT dwh.fact INTO JDBC AT 'jdbc:postgresql://pgrem:5432/rep' USER 'r' IDENTIFIED BY 'x' TABLE rep_fact CREATED BY 'create table rep_fact (id int)'&quot;"/>
+  </node>
 </talendfile:ProcessType>

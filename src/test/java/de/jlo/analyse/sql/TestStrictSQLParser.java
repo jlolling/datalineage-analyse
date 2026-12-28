@@ -1302,4 +1302,53 @@ public class TestStrictSQLParser {
 		assertTrue(p.getTablesRead().isEmpty());
 	}
 
+	@Test
+	public void testExasolImportFromOracle() throws Exception {
+		StrictSQLParser p = parse("IMPORT INTO sales (id, v) FROM ORA AT 'orahost:1521/ORCL' USER 'scott' IDENTIFIED BY 'tiger' TABLE emp (id, v)");
+		assertEquals("[dflt.sales]", p.getTablesWritten().toString());
+		assertTrue(p.getTablesRead().isEmpty());
+		assertEquals(1, p.getRemoteTablesRead().size());
+		RemoteTable t = p.getRemoteTablesRead().get(0);
+		assertEquals("ORA", t.getType());
+		assertEquals("orahost:1521/ORCL", t.getConnection());
+		assertEquals("scott", t.getUser());
+		assertEquals("emp", t.getTableName());
+	}
+
+	@Test
+	public void testExasolImportStatement() throws Exception {
+		StrictSQLParser p = parse("IMPORT INTO raw.orders FROM JDBC DRIVER='MySQL' AT 'jdbc:mysql://myhost:3306/shop' USER 'u' IDENTIFIED BY 'p' "
+				+ "STATEMENT 'select o.id from orders o join crm.customers c on c.id = o.cid where o.x = ''A'''");
+		assertEquals("[raw.orders]", p.getTablesWritten().toString());
+		assertEquals(2, p.getRemoteTablesRead().size());
+		assertEquals("orders", p.getRemoteTablesRead().get(0).getTableName());
+		assertEquals("crm.customers", p.getRemoteTablesRead().get(1).getTableName());
+	}
+
+	@Test
+	public void testExasolImportConnectionNameAndFile() throws Exception {
+		StrictSQLParser p = parse("import into t1 from exa at MY_EXA_CONN table other.t2;\nIMPORT INTO t3 FROM LOCAL CSV FILE '/tmp/a.csv' COLUMN SEPARATOR = ';'");
+		assertEquals("[dflt.t1, dflt.t3]", p.getTablesWritten().toString());
+		assertEquals(1, p.getRemoteTablesRead().size());
+		assertTrue(p.getRemoteTablesRead().get(0).isConnectionName());
+		assertEquals("MY_EXA_CONN", p.getRemoteTablesRead().get(0).getConnection());
+	}
+
+	@Test
+	public void testExasolExport() throws Exception {
+		StrictSQLParser p = parse("EXPORT dwh.fact INTO JDBC AT 'jdbc:postgresql://pghost:5432/rep' USER 'r' IDENTIFIED BY 'x' "
+				+ "TABLE rep_fact CREATED BY 'create table rep_fact (id int)' REPLACE;\n"
+				+ "export (select f.id from fact f join dim d on d.id = f.did) into ora at 'orarep:1521/REP' user 'rep' identified by 'x' table rep.f2 truncate;\n"
+				+ "EXPORT t9 INTO EXA AT '10.0.0.1..3:8563' USER 'sys' IDENTIFIED BY 'x' STATEMENT 'insert into target.t9 values (?)';\n"
+				+ "EXPORT t10 INTO LOCAL CSV FILE '/tmp/b.csv'");
+		assertEquals("[dwh.fact, dflt.fact, dflt.dim, dflt.t9, dflt.t10]", p.getTablesRead().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+		assertEquals(3, p.getRemoteTablesWritten().size());
+		assertEquals("rep_fact", p.getRemoteTablesWritten().get(0).getTableName());
+		assertEquals("rep.f2", p.getRemoteTablesWritten().get(1).getTableName());
+		assertEquals("target.t9", p.getRemoteTablesWritten().get(2).getTableName());
+		assertEquals(1, p.getRemoteTablesCreated().size());
+		assertEquals("rep_fact", p.getRemoteTablesCreated().get(0).getTableName());
+	}
+
 }

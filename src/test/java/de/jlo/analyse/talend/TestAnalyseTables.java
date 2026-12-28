@@ -442,14 +442,18 @@ public class TestAnalyseTables {
 		// Exasol
 		assertContains(written, "exa9", null, "stage9.bulk_exa");
 		// tMSSqlBulkExec with action EXPORT writes no table
-		assertEquals("Number written tables wrong", 14, written.size());
+		assertEquals("Number written tables wrong", 16, written.size());
 		// created: action on table creates, not with TRUNCATE, NONE, parallel execution or EXPORT
 		assertContains(created, "orahost", "orcl", "stage.t_ora_bulk");
 		assertContains(created, "mysql9", "load", "bulk_my2");
 		assertContains(created, "pg9", "dwh9", "public.bulk_pg2");
 		assertContains(created, "sql9", "sales9", "etl.bulk_ms");
 		assertContains(created, "exa9", null, "stage9.bulk_exa");
-		assertEquals("Number created tables wrong", 5, created.size());
+		assertEquals("Number created tables wrong", 6, created.size());
+		// Exasol IMPORT and EXPORT statements (tExasolRow): local tables in Exasol, remote tables with their location
+		assertContains(written, "exa9", null, "stage9.imp_rows");
+		assertContains(written, "pgrem", "rep", "public.rep_fact");
+		assertContains(created, "pgrem", "rep", "public.rep_fact");
 		// sources of the remote imports of tExasolBulkExec
 		List<DatabaseTable> read = a.getListInputTables();
 		read.forEach(System.out::println);
@@ -463,7 +467,10 @@ public class TestAnalyseTables {
 		// existing connection of Exasol: only its name is known, hidden JDBC URL ignored
 		assertContains(read, null, null, "s1.t1");
 		// import from a file reads no table
-		assertEquals("Number read tables wrong", 5, read.size());
+		// IMPORT FROM ORA: default schema is the remote user; EXPORT reads the local table
+		assertContains(read, "orarem", "remsvc", "scott.emp");
+		assertContains(read, "exa9", null, "dwh.fact");
+		assertEquals("Number read tables wrong", 7, read.size());
 	}
 
 }

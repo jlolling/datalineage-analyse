@@ -8,6 +8,7 @@ import java.util.Properties;
 import de.jlo.analyse.DatabaseLocation;
 import de.jlo.analyse.DatabaseTable;
 import de.jlo.analyse.sql.SQLCodeUtil;
+import de.jlo.analyse.sql.RemoteTable;
 import de.jlo.analyse.sql.StrictSQLParser;
 
 public class AnalyseTables {
@@ -119,6 +120,20 @@ public class AnalyseTables {
 		for (String tableName : parser.getTablesCreated()) {
 			addCreateTable(createTable(location, tableName));
 		}
+		// tables of the other database of an Exasol IMPORT or EXPORT
+		for (RemoteTable t : parser.getRemoteTablesRead()) {
+			addInputTables(getDatabaseTables(remoteLocation(t), t.getTableName()));
+		}
+		for (RemoteTable t : parser.getRemoteTablesWritten()) {
+			addOutputTables(getDatabaseTables(remoteLocation(t), t.getTableName()));
+		}
+		for (RemoteTable t : parser.getRemoteTablesCreated()) {
+			addCreateTables(getDatabaseTables(remoteLocation(t), t.getTableName()));
+		}
+	}
+	
+	private static DatabaseLocation remoteLocation(RemoteTable t) {
+		return DatabaseLocationResolver.remoteLocation(t.getType(), t.getConnection(), t.isConnectionName(), t.getUser());
 	}
 	
 	/**

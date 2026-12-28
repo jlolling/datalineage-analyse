@@ -146,19 +146,50 @@ public class DatabaseLocationResolver {
 			return null;
 		}
 		boolean useExisting = "true".equals(getValue(c, "REMOTE_USE_EXISTING_CONNECTION"));
+		String user = "false".equals(getValue(c, "USE_REMOTE_ATHENTICATION")) ? null : getValue(c, "REMOTE_USER");
+		String name = getValue(c, "REMOTE_EXISTING_CONNECTION_NAME");
 		switch (source) {
 		case "REMOTE_EXA":
-			return useExisting ? new DatabaseLocation(null, null, null) : new DatabaseLocation(getHost(c, "REMOTE_EXA_HOST"), null, null);
-		case "REMOTE_ORA": {
-			DatabaseLocation loc = useExisting ? new DatabaseLocation(null, null, null) : JdbcUrlParser.parseOracle(getValue(c, "REMOTE_ORA_URL"));
-			// Oracle: the default schema is the user
-			String user = "false".equals(getValue(c, "USE_REMOTE_ATHENTICATION")) ? null : getValue(c, "REMOTE_USER");
-			return new DatabaseLocation(loc.getHost(), loc.getDatabase(), user);
-		}
+			return useExisting ? remoteLocation("EXA", name, true, user) : remoteLocation("EXA", getValue(c, "REMOTE_EXA_HOST"), false, user);
+		case "REMOTE_ORA":
+			return useExisting ? remoteLocation("ORA", name, true, user) : remoteLocation("ORA", getValue(c, "REMOTE_ORA_URL"), false, user);
 		case "REMOTE_JDBC":
-			return useExisting ? new DatabaseLocation(null, null, null) : JdbcUrlParser.parse(getValue(c, "REMOTE_JDBC_URL"));
+			return useExisting ? remoteLocation("JDBC", name, true, user) : remoteLocation("JDBC", getValue(c, "REMOTE_JDBC_URL"), false, user);
 		default:
 			return null;
+		}
+	}
+
+	/**
+	 * Location of a database Exasol imports from or exports to (tExasolBulkExec, IMPORT and EXPORT statements).
+	 * @param type EXA, ORA or JDBC
+	 * @param connection Exasol host(s) with port, Oracle connect string or JDBC URL, or the name of a connection object
+	 * @param connectionName true if connection is the name of a connection object: host and database are unknown
+	 * @param user the remote user, for Oracle the default schema
+	 * @return the location, the parts are null if not known
+	 */
+	public static DatabaseLocation remoteLocation(String type, String connection, boolean connectionName, String user) {
+		String oracleSchema = "ORA".equalsIgnoreCase(type) ? user : null;
+		if (connection == null || connectionName) {
+			return new DatabaseLocation(null, null, oracleSchema);
+		}
+		switch (type.toUpperCase()) {
+		case "EXA": {
+			String host = connection.trim();
+			int pos = host.indexOf(':');
+			if (pos > 0) {
+				host = host.substring(0, pos);
+			}
+			return new DatabaseLocation(host, null, null);
+		}
+		case "ORA": {
+			DatabaseLocation loc = JdbcUrlParser.parseOracle(connection);
+			return new DatabaseLocation(loc.getHost(), loc.getDatabase(), oracleSchema);
+		}
+		case "JDBC":
+			return JdbcUrlParser.parse(connection);
+		default:
+			return new DatabaseLocation(null, null, null);
 		}
 	}
 
