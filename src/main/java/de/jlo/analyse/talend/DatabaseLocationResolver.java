@@ -42,7 +42,10 @@ public class DatabaseLocationResolver {
 		case MSSQL:
 			return new DatabaseLocation(getHost(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA_DB", "dbo"));
 		case DB2: {
-			String schema = getValue(c, "TABLESCHEMA");
+			String schema = getValue(c, "TABLESCHEMA"); // tDB2Connection, tDB2Input...
+			if (schema == null) {
+				schema = getValue(c, "SCHEMA_DB"); // tCreateTable
+			}
 			if (schema == null) {
 				schema = getValue(c, "USER");
 			}
@@ -50,7 +53,8 @@ public class DatabaseLocationResolver {
 		}
 		case EXASOL:
 			// Exasol has no database names
-			return new DatabaseLocation(getHost(c, "HOST"), null, getValue(c, "DB_SCHEMA"));
+			// DB_SCHEMA: tExasolConnection, tExasolInput..., SCHEMA_DB: tCreateTable
+			return new DatabaseLocation(getHost(c, "HOST"), null, getValue(c, "DB_SCHEMA", getValue(c, "SCHEMA_DB")));
 		case JDBC:
 			return resolveJdbc(c, jdbcUrlAttribute);
 		default:

@@ -38,6 +38,26 @@ public class AnalyseTables {
 		databaseLocationResolver = new DatabaseLocationResolver(contextVarResolver);
 	}
 	
+	/**
+	 * Reads a setting of table-components.properties for the component.
+	 * If the component has a VARIANT_PARAM (e.g. tCreateTable.VARIANT_PARAM=DBTYPE),
+	 * the setting name[value of that parameter].key is used first, then name.key.
+	 */
+	private String getProperty(Component c, String key) throws Exception {
+		String name = c.getComponentName();
+		String variantParam = properties.getProperty(name + ".VARIANT_PARAM");
+		if (variantParam != null) {
+			String variant = c.getComponentValueByName(variantParam);
+			if (variant != null) {
+				String value = properties.getProperty(name + "[" + variant + "]." + key);
+				if (value != null) {
+					return value;
+				}
+			}
+		}
+		return properties.getProperty(name + "." + key);
+	}
+
 	private void loadProperties() throws Exception {
 		try (InputStream is = this.getClass().getResourceAsStream("/" + propertiesFileName)) {
 			properties.load(is);
@@ -48,11 +68,9 @@ public class AnalyseTables {
 	
 	public void analyseTables() throws Exception {
 		List<Component> listComponents = job.getComponents();
-		String key = null;
 		String attrName = null;
 		for (Component c : listComponents) {
-			key = c.getComponentName() + ".QUERY";
-			attrName = properties.getProperty(key);
+			attrName = getProperty(c, "QUERY");
 			if (attrName != null) {
 				DatabaseLocation location = getDatabaseLocation(c, false);
 				// analyse query component
@@ -73,8 +91,7 @@ public class AnalyseTables {
 					addCreateTable(createTable(location, tableName));
 				}
 			}
-			key = c.getComponentName() + ".SOURCE_TABLE";
-			attrName = properties.getProperty(key);
+			attrName = getProperty(c, "SOURCE_TABLE");
 			if (attrName != null) {
 				// analyse input component table name
 				String tableName = c.getComponentValueByName(attrName);
@@ -83,8 +100,7 @@ public class AnalyseTables {
 					addInputTables(getDatabaseTables(getDatabaseLocation(c, false), cleanName));
 				}
 			}
-			key = c.getComponentName() + ".TARGET_TABLE";
-			attrName = properties.getProperty(key);
+			attrName = getProperty(c, "TARGET_TABLE");
 			if (attrName != null) {
 				// analyse output component
 				String tableName = c.getComponentValueByName(attrName);
@@ -163,7 +179,7 @@ public class AnalyseTables {
 	}
 	
 	private Component getReferencedConnectionComponent(Component c, boolean output) throws Exception {
-		String attr = properties.getProperty(c.getComponentName() + (output ? ".TARGET_CONN" : ".SOURCE_CONN"));
+		String attr = getProperty(c, output ? "TARGET_CONN" : "SOURCE_CONN");
 		if (attr != null) {
 			String uniqueIdConn = c.getComponentValueByName(attr);
 			if (uniqueIdConn != null) {
@@ -174,11 +190,11 @@ public class AnalyseTables {
 				return cc;
 			}
 		}
-		throw new Exception("Component " + c + " in job: " + job.getJobName() + " uses an existing connection but no connection component is set");
+		return null;
 	}
 
 	private String getValue(Component dbComponent, String propertyName) throws Exception {
-		String attr = properties.getProperty(dbComponent.getComponentName() + "." + propertyName);
+		String attr = getProperty(dbComponent, propertyName);
 		if (attr != null) {
 			String value = dbComponent.getComponentValueByName(attr);
 			if (value != null) {
@@ -201,19 +217,23 @@ public class AnalyseTables {
 		if (c == null) {
 			throw new Exception("component cannot be null");
 		}
-		boolean useAlwaysConnection = "true".equals(properties.getProperty(c.getComponentName() + ".USE_ALWAYS_CONN"));
-		String attr = properties.getProperty(c.getComponentName() + ".USE_EXISTING_CONNECTION");
+		boolean useAlwaysConnection = "true".equals(getProperty(c, "USE_ALWAYS_CONN"));
+		String attr = getProperty(c, "USE_EXISTING_CONNECTION");
 		if (attr == null) {
 			attr = "USE_EXISTING_CONNECTION";
 		}
 		boolean useExternalConnection = useAlwaysConnection || "true".equals(c.getComponentValueByName(attr));
 		if (useExternalConnection) {
 			Component cc = getReferencedConnectionComponent(c, output);
+			if (cc == null) {
+				// the connection component is not configured for this component (e.g. tCreateTable with an unsupported database type)
+				return DatabaseLocation.legacy(null, null);
+			}
 			return getDatabaseLocation(cc, output);
 		}
-		String dbType = properties.getProperty(c.getComponentName() + ".DB_TYPE");
+		String dbType = getProperty(c, "DB_TYPE");
 		if (dbType != null) {
-			return databaseLocationResolver.resolve(c, dbType, properties.getProperty(c.getComponentName() + ".JDBC_URL"));
+			return databaseLocationResolver.resolve(c, dbType, getProperty(c, "JDBC_URL"));
 		}
 		// DBNAME is not a field of its own here, it becomes part of the table name
 		String database = getValue(c, "DBNAME");

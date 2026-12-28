@@ -305,6 +305,32 @@ public class TestAnalyseTables {
 	}
 
 	@Test
+	public void testAnalyseCreateTable() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		Job testJob = project.getLatestJob("test_db_types");
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		List<DatabaseTable> created = a.getListCreateTables();
+		created.forEach(System.out::println);
+		// Oracle with own connection (service name), schema is the user
+		assertContains(created, "orahost2", "dwh", "etl.t_ora");
+		// MSSQL via CONNECTION_MSSQL, not via the hidden CONNECTION_MYSQL
+		assertContains(created, "sqlhost", "sales", "dbo.t_ms");
+		// MySQL via CONNECTION_MYSQL
+		assertContains(created, "mysqlhost", "shop", "t_my");
+		// Exasol with own connection, schema from SCHEMA_DB, hidden DBNAME ignored
+		assertContains(created, "exa2", null, "stage2.t_exa");
+		// DB2 with own connection, schema is the user
+		assertContains(created, "db2b", "sample2", "inst2.t_db2");
+		// PostgreSQL via CONNECTION_POSTGRE
+		assertContains(created, "pghost", "dwh", "public.t_pg");
+		// unsupported database type: table without host and database, no error
+		assertContains(created, null, null, "t_snow");
+		assertEquals("Number created tables wrong", 7, created.size());
+	}
+
+	@Test
 	public void testAnalyseJdbcHostWithoutPort() throws Exception {
 		Project project = new Project();
 		project.readProject(projectRoot);

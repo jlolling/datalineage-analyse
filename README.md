@@ -156,6 +156,8 @@ Which parameters are read is configured per component in `src/main/resources/tab
 | Exasol | none (Exasol has no database names) | Schema |
 | JDBC (tJDBC, JDBC component kit) | from the JDBC URL (oracle, mysql, mariadb, postgresql, redshift, sqlserver, jtds, db2, exa, sap (HANA), snowflake and other `jdbc:x://host:port/database` URLs) | from the URL (e.g. `currentSchema`), else as above |
 
+tCreateTable is supported for Oracle, MS SQL Server, MySQL, Exasol, DB2 and PostgreSQL (its parameter Database type decides which connection is used). With other database types the created table is listed without host and database.
+
 Components without `DB_TYPE` (generic tDB components, SAP RFC, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
 
 Context variables without a value become `%`.

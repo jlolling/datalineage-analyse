@@ -78,4 +78,70 @@
     <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;DWH&quot;"/>
     <elementParameter field="TEXT" name="QUERY" value="&quot;select * from DIM_X&quot;"/>
   </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_1"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="DBORACLE"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_TYPE" value="ORACLE_SERVICE_NAME"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;orahost2&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;DWH&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;etl&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_ORA&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_2"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="MSSQL"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION_MSSQL" value="tDBConnection_3"/>
+    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;wrongdb&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_MS&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_3"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="MYSQL"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_POSTGRE" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_MY&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_4"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="EXASOL"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="CONNECTION_EXASOL" value="tDBConnection_5"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;exa2&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;wrongdb&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;STAGE2&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_EXA&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_5"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="DB2"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;db2b&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;SAMPLE2&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;inst2&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_DB2&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_6"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="POSTGRE"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION_POSTGRE" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_PG&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_7"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="SNOWFLAKE"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION_SNOWFLAKE" value="tSnowflakeConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_SNOW&quot;"/>
+  </node>
 </talendfile:ProcessType>
