@@ -91,6 +91,8 @@ public class StrictSQLParser {
 	private List<RemoteTable> listRemoteTablesWritten = new ArrayList<>();
 	private List<RemoteTable> listRemoteTablesCreated = new ArrayList<>();
 	private String defaultSchema = null;
+	private String defaultDatabase = null;
+	private boolean schemaIsDatabase = false;
 	/** false for CREATE TABLE AS SELECT ... WITH NO DATA / DEFINITION ONLY of the current statement */
 	private boolean ctasWithData = true;
 	private StringBuilder errorText = new StringBuilder();
@@ -994,6 +996,45 @@ public class StrictSQLParser {
 		return listDropTables;
 	}
 
+	/**
+	 * @return tables read, the names split into database, schema and table (see {@link SQLTable#parse(String, boolean, String)})
+	 */
+	public List<SQLTable> getSQLTablesRead() {
+		return toSQLTables(listInputTables);
+	}
+
+	/**
+	 * @return tables written, the names split into database, schema and table
+	 */
+	public List<SQLTable> getSQLTablesWritten() {
+		return toSQLTables(listOutputTables);
+	}
+
+	/**
+	 * @return tables created, the names split into database, schema and table
+	 */
+	public List<SQLTable> getSQLTablesCreated() {
+		return toSQLTables(listCreateTables);
+	}
+
+	/**
+	 * @return tables dropped, the names split into database, schema and table
+	 */
+	public List<SQLTable> getSQLTablesDropped() {
+		return toSQLTables(listDropTables);
+	}
+
+	private List<SQLTable> toSQLTables(List<String> names) {
+		List<SQLTable> list = new ArrayList<>();
+		for (String name : names) {
+			SQLTable t = SQLTable.parse(name, schemaIsDatabase, defaultDatabase);
+			if (list.contains(t) == false) {
+				list.add(t);
+			}
+		}
+		return list;
+	}
+
 	/** @return tables of another database read by an Exasol IMPORT */
 	public List<RemoteTable> getRemoteTablesRead() {
 		return listRemoteTablesRead;
@@ -1017,6 +1058,33 @@ public class StrictSQLParser {
 		if (defaultSchema != null && defaultSchema.trim().isEmpty() == false) {
 			this.defaultSchema = defaultSchema;
 		}
+	}
+
+	public String getDefaultDatabase() {
+		return defaultDatabase;
+	}
+
+	/**
+	 * @param defaultDatabase the database of the tables written without database (e.g. of the connection), used by the getSQLTables... methods
+	 */
+	public void setDefaultDatabase(String defaultDatabase) {
+		if (defaultDatabase != null && defaultDatabase.trim().isEmpty() == false) {
+			this.defaultDatabase = defaultDatabase.trim();
+		} else {
+			this.defaultDatabase = null;
+		}
+	}
+
+	public boolean isSchemaIsDatabase() {
+		return schemaIsDatabase;
+	}
+
+	/**
+	 * @param schemaIsDatabase true for databases where database and schema are the same (MySQL, MariaDB):
+	 * the getSQLTables... methods take database.table instead of schema.table
+	 */
+	public void setSchemaIsDatabase(boolean schemaIsDatabase) {
+		this.schemaIsDatabase = schemaIsDatabase;
 	}
 
 	public long getTimeout() {

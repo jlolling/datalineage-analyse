@@ -173,3 +173,21 @@ The TableTransfer components (tMysqlTableTransfer, tPostgresqlTableTransfer and 
 Components without `DB_TYPE` (generic tDB components, SAP RFC, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
 
 Context variables without a value become `%`.
+
+# Analysing SQL
+
+`StrictSQLParser` lists the tables of SQL statements or scripts as names (`getTablesRead()`, `getTablesWritten()`, `getTablesCreated()`, `getTablesDropped()`). The methods `getSQLTablesRead()`, `getSQLTablesWritten()`, `getSQLTablesCreated()` and `getSQLTablesDropped()` return the same tables as `SQLTable`, the name split into database, schema and table like it is done for the tables of components:
+
+```java
+StrictSQLParser parser = new StrictSQLParser();
+parser.setDefaultSchema("dbo");       // for tables without schema
+parser.setDefaultDatabase("sales");   // for tables without database, e.g. the database of the connection
+parser.parseScriptFromCode("insert into archive.dbo.orders_old select * from orders");
+for (SQLTable t : parser.getSQLTablesRead()) {
+    t.getDatabaseName();  // sales
+    t.getSchemaName();    // dbo
+    t.getTableName();     // orders
+}
+```
+
+`database.schema.table` sets all three parts, `schema.table` schema and table (database: the default database), `table` only the table. For MySQL and MariaDB, where database and schema are the same, call `setSchemaIsDatabase(true)`: then `database.table` is database and table, the schema is null. A name with more than three parts (MS SQL Server linked server `server.database.schema.table`) keeps the leading parts in the database (`server.database`). The parts keep the case of the statement, `equals` ignores it.
