@@ -1,6 +1,7 @@
 package de.jlo.analyse.talend;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 
@@ -199,7 +200,7 @@ public class TestAnalyseTables {
 		int expected = 1;
 		int actual = listInputTables.size();
 		assertEquals("Number read tables wrong", expected, actual);
-		String expectedName = "127.0.0.1:VBAK";
+		String expectedName = "127.0.0.1:vbak";
 		String actualName = listInputTables.get(0).toString();
 		assertEquals("Table name wrong", expectedName, actualName);
 		System.out.println("--------------------------");
@@ -220,10 +221,101 @@ public class TestAnalyseTables {
 		int expected = 1;
 		int actual = listInputTables.size();
 		assertEquals("Number read tables wrong", expected, actual);
-		String expectedName = "127.0.0.1:VBAP";
+		String expectedName = "127.0.0.1:vbap";
 		String actualName = listInputTables.get(0).toString();
 		assertEquals("Table name wrong", expectedName, actualName);
 		System.out.println("--------------------------");
+	}
+
+	@Test
+	public void testAnalyseOracleTables() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		String testJobName = "test_oracle_tables";
+		Job testJob = project.getLatestJob(testJobName);
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		List<DatabaseTable> listInputTables = a.getListInputTables();
+		for (DatabaseTable t : listInputTables) {
+			System.out.println(t);
+		}
+		assertEquals("Number read tables wrong", 4, listInputTables.size());
+		// SID connection, schema is the user, database from context
+		assertTrue(listInputTables.contains(new DatabaseTable("orahost1", "ORCL", "SCOTT.EMP")));
+		assertTrue(listInputTables.contains(new DatabaseTable("orahost1", "ORCL", "HR.DEPT")));
+		assertTrue(listInputTables.contains(new DatabaseTable("orahost1", "ORCL", "SCOTT.BONUS")));
+		// OCI: only the TNS alias is known
+		assertTrue(listInputTables.contains(new DatabaseTable(null, "TNS_STAGE", "IMPORT.T_RAW")));
+		DatabaseTable emp = listInputTables.get(listInputTables.indexOf(new DatabaseTable("orahost1", "ORCL", "SCOTT.EMP")));
+		assertEquals("orahost1", emp.getDatabaseHost());
+		assertEquals("orcl", emp.getDatabaseName());
+		assertEquals("scott.emp", emp.getTableName());
+		assertEquals("orahost1/orcl:scott.emp", emp.toString());
+		System.out.println("--------------------------");
+		List<DatabaseTable> listOutputTables = a.getListOutputTables();
+		for (DatabaseTable t : listOutputTables) {
+			System.out.println(t);
+		}
+		assertEquals("Number written tables wrong", 3, listOutputTables.size());
+		// custom URL with DESCRIPTION
+		assertTrue(listOutputTables.contains(new DatabaseTable("orarac", "DWH", "DWH_CORE.FACT_SALES")));
+		assertTrue(listOutputTables.contains(new DatabaseTable("orarac", "DWH", "DWH_CORE.DIM_BONUS")));
+		assertTrue(listOutputTables.contains(new DatabaseTable(null, "TNS_STAGE", "STAGE.T_LOAD")));
+	}
+
+	private static void assertContains(List<DatabaseTable> list, String host, String database, String table) {
+		DatabaseTable expected = new DatabaseTable(host, database, table);
+		assertTrue("Missing " + expected + " in " + list, list.contains(expected));
+		DatabaseTable actual = list.get(list.indexOf(expected));
+		assertEquals(expected.getDatabaseHost(), actual.getDatabaseHost());
+		assertEquals(expected.getDatabaseName(), actual.getDatabaseName());
+		assertEquals(expected.getTableName(), actual.getTableName());
+	}
+
+	@Test
+	public void testAnalyseDatabaseTypes() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		Job testJob = project.getLatestJob("test_db_types");
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		List<DatabaseTable> in = a.getListInputTables();
+		List<DatabaseTable> out = a.getListOutputTables();
+		in.forEach(System.out::println);
+		System.out.println("--------------------------");
+		out.forEach(System.out::println);
+		// MySQL: database.table, the first part is the database
+		assertContains(in, "mysqlhost", "shop", "orders");
+		assertContains(in, "mysqlhost", "crm", "customers");
+		// MySQL own connection, port in host is removed
+		assertContains(out, "mysql2", "stage", "orders_copy");
+		// PostgreSQL: default schema public
+		assertContains(in, "pghost", "dwh", "public.staging_x");
+		assertContains(out, "pghost", "dwh", "core.fact");
+		// MSSQL: default schema dbo, database.schema.table sets the database
+		assertContains(in, "sqlhost", "sales", "dbo.orders");
+		assertContains(in, "sqlhost", "archive", "dbo.oldorders");
+		// DB2: without table schema the user is the schema
+		assertContains(out, "db2host", "sample", "db2inst1.employee");
+		// Exasol: no database
+		assertContains(out, "10.0.0.11..13", null, "stage.t1");
+		assertContains(in, "exahost", null, "dwh.dim_x");
+		assertEquals("Number read tables wrong", 6, in.size());
+		assertEquals("Number written tables wrong", 4, out.size());
+	}
+
+	@Test
+	public void testAnalyseJdbcHostWithoutPort() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		project.setDefaultContext("production,Default");
+		Job testJob = project.getLatestJob("L_D_020_LOAD_DIMENSION_MATERIAL");
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		// SAP HANA via JDBC URL jdbc:sap://127.0.0.2:30015
+		assertContains(a.getListInputTables(), "127.0.0.2", null, "sapsr3.mara");
+		// MySQL connection
+		assertContains(a.getListOutputTables(), "127.0.0.1", "arbeit", "dim_material");
 	}
 
 }

@@ -1,0 +1,24 @@
+# CLAUDE.md
+
+Library `com.github.jlolling:jlo-talend-analyse` (no Talend component, no cimt maven plugin). It is used inside Talend jobs (tJava/tJavaFlex, see README) to build a data lineage of a Talend project:
+
+- `de.jlo.analyse.talend`: reads a Talend project folder (`Project`, `Job`, `Component`).
+  - `AnalyseTables`: tables read, written and created by one job, each with host, database and table name (`DatabaseTable`).
+  - `AnalyseEmbeddedJobs`: the jobs called directly by tRunJob. Only direct children on purpose: the analysis runs for every job, the chain comes from all parent → child edges.
+- `de.jlo.analyse.sql`: SQL parsing (`StrictSQLParser` on JSqlParser, `SimpleSQLParser`).
+- `de.jlo.analyse.tableau`: tables used by Tableau workbooks and datasources.
+
+Java 17, build `mvn clean install` (shaded jar).
+
+## Table analysis
+
+- `src/main/resources/table-components.properties` maps per component name: `QUERY`, `SOURCE_TABLE`, `TARGET_TABLE` (parameters with SQL or table names), `SOURCE_CONN`/`TARGET_CONN` (parameter naming the connection component), `HOST`, `DBNAME`, `SCHEMA`, `USE_ALWAYS_CONN`, `USE_EXISTING_CONNECTION`. Several parameter names are separated by comma (first with value wins); `NAME$.json.path` reads a value inside a JSON parameter (Talend component kit components).
+- `AnalyseTables.getDatabaseLocation` follows the connection reference and returns a `DatabaseLocation` (host, database, default schema); `DatabaseLocation.createTable` splits qualified names (MySQL `db.table`, others `db.schema.table`).
+- `DB_TYPE` (ORACLE, MYSQL, POSTGRESQL, MSSQL, DB2, EXASOL, JDBC) switches to `DatabaseLocationResolver`: database name as own field, host without port, default schema per type (PostgreSQL `public`, MSSQL `dbo`, Oracle/DB2 the user). JDBC URLs are parsed by `JdbcUrlParser` (`JDBC_URL` names the parameter). Talend keeps values of hidden parameters, so decide by the setting that hides them (e.g. Oracle `CONNECTION_TYPE`).
+- Names are case-insensitive: `DatabaseTable` stores host, database and table name in lower case (all databases, also Tableau), equals/hashCode compare ignoring case.
+- Components without `DB_TYPE` keep the legacy way: `HOST`, `DBNAME`, `SCHEMA` keys, the database becomes the prefix of the table name and `getDatabaseName()` is null.
+- Component names must match the `.item` exactly (e.g. `tMSSqlInput`, not `tMssqlInput`). Generic tDB* components are stored with the concrete name (`tMysqlConnection` with unique name `tDBConnection_1`).
+
+## Tests
+
+JUnit 4. `src/test/resources/TEST` is a small Talend project; adding a job there changes the job count in `TestProject`. Synthetic jobs (`test_oracle_tables`, `test_db_types`) only need the `node`/`elementParameter` elements that are analysed. The Tableau tests write to `/temp` and fail where that folder does not exist.

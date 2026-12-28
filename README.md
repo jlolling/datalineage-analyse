@@ -106,6 +106,7 @@ The database and also the db schema name is part of the table name.
 ```
 read.table_name = table.getTableName();
 read.database_host = table.getDatabaseHost();
+read.database_name = table.getDatabaseName(); // null if the database is part of the table name (see below)
 ```
 ### Get the tables written
 In a tJavaFlex add this to the Start part:
@@ -120,6 +121,7 @@ The database and also the db schema name is part of the table name.
 ```
 write.table_name = table.getTableName();
 write.database_host = table.getDatabaseHost();
+write.database_name = table.getDatabaseName(); // null if the database is part of the table name (see below)
 ```
 ### Get the tables created/dropped
 In a tJavaFlex add this to the Start part:
@@ -134,4 +136,26 @@ The database and also the db schema name is part of the table name.
 ```
 create.table_name = table.getTableName();
 create.database_host = table.getDatabaseHost();
+create.database_name = table.getDatabaseName(); // null if the database is part of the table name (see below)
 ```
+
+### Host, database and schema
+`DatabaseTable` has three parts: `getDatabaseHost()` (without port), `getDatabaseName()` and `getTableName()` (schema.table if the schema is known).
+`toString()` gives `host/database:schema.table`. All names are in lower case, so the same table written differently in jobs is one table.
+
+The location is taken from the component or, if it uses an existing connection, from the connection component.
+Which parameters are read is configured per component in `src/main/resources/table-components.properties` (`DB_TYPE`).
+
+| Database | Database name | Default schema (table name without schema) |
+|---|---|---|
+| Oracle | SID/service name (Host and Database), OCI: local service name (no host), Custom (RAC) and Wallet: from the JDBC URL | Schema, else the user |
+| MySQL, MariaDB | Database; in `db.table` the first part is the database | none (table name without schema) |
+| PostgreSQL | Database; in `db.schema.table` the first part | Schema, else `public` |
+| MS SQL Server | Database; in `db.schema.table` the first part | Schema, else `dbo` |
+| DB2 | Database | Table schema, else the user |
+| Exasol | none (Exasol has no database names) | Schema |
+| JDBC (tJDBC, JDBC component kit) | from the JDBC URL (oracle, mysql, mariadb, postgresql, redshift, sqlserver, jtds, db2, exa, sap (HANA), snowflake and other `jdbc:x://host:port/database` URLs) | from the URL (e.g. `currentSchema`), else as above |
+
+Components without `DB_TYPE` (generic tDB components, SAP RFC, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
+
+Context variables without a value become `%`.

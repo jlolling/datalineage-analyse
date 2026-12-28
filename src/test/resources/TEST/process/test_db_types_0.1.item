@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><talendfile:ProcessType xmlns:talendfile="platform:/resource/org.talend.model/model/TalendFile.xsd" xmlns:xmi="http://www.omg.org/XMI" defaultContext="Default" jobType="Standard" xmi:version="2.0">
+  <context confirmationNeeded="false" hide="false" name="Default"/>
+  <node componentName="tMysqlConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;mysqlhost&quot;"/>
+    <elementParameter field="TEXT" name="PORT" value="&quot;3306&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;shop&quot;"/>
+  </node>
+  <node componentName="tMysqlInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBInput_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;wrongdb&quot;"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;select o.id from orders o join crm.customers c on c.id = o.customer_id&quot;"/>
+  </node>
+  <node componentName="tMysqlOutput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBOutput_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;mysql2:3307&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;stage&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;orders_copy&quot;"/>
+  </node>
+  <node componentName="tPostgresqlConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;pghost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;dwh&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+  </node>
+  <node componentName="tPostgresqlRow" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBRow_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_2"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;insert into core.fact select * from staging_x&quot;"/>
+  </node>
+  <node componentName="tMSSqlConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_3"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;sqlhost&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;Sales&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+  </node>
+  <node componentName="tMSSqlInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBInput_2"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_3"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;select * from Orders o join Archive.dbo.OldOrders a on a.id = o.id&quot;"/>
+  </node>
+  <node componentName="tDB2Connection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_4"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;db2host&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;SAMPLE&quot;"/>
+    <elementParameter field="TEXT" name="TABLESCHEMA" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="USER" value="&quot;db2inst1&quot;"/>
+  </node>
+  <node componentName="tDB2Output" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBOutput_2"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_4"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;EMPLOYEE&quot;"/>
+  </node>
+  <node componentName="tExasolConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_5"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;10.0.0.11..13&quot;"/>
+    <elementParameter field="TEXT" name="PORT" value="&quot;8563&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;STAGE&quot;"/>
+  </node>
+  <node componentName="tExasolOutput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBOutput_3"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_5"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T1&quot;"/>
+  </node>
+  <node componentName="tExasolInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBInput_3"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;exahost&quot;"/>
+    <elementParameter field="TEXT" name="DB_SCHEMA" value="&quot;DWH&quot;"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;select * from DIM_X&quot;"/>
+  </node>
+</talendfile:ProcessType>

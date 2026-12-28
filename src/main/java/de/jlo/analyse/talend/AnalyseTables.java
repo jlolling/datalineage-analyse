@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
+import de.jlo.analyse.DatabaseLocation;
 import de.jlo.analyse.DatabaseTable;
 import de.jlo.analyse.sql.SQLCodeUtil;
 import de.jlo.analyse.sql.StrictSQLParser;
@@ -19,6 +20,7 @@ public class AnalyseTables {
 	private static boolean loadPropertiesDone = false;
 	private static final String propertiesFileName = "table-components.properties";
 	private ContextVarResolver contextVarResolver = null;
+	private DatabaseLocationResolver databaseLocationResolver = null;
 	private String tableSeparator = ",";
 	
 	public AnalyseTables(Job job) throws Exception {
@@ -33,6 +35,7 @@ public class AnalyseTables {
 		contextVarResolver = new ContextVarResolver();
 		contextVarResolver.setContext(job.getContext());
 		contextVarResolver.setJobName(job.getJobName());
+		databaseLocationResolver = new DatabaseLocationResolver(contextVarResolver);
 	}
 	
 	private void loadProperties() throws Exception {
@@ -51,35 +54,23 @@ public class AnalyseTables {
 			key = c.getComponentName() + ".QUERY";
 			attrName = properties.getProperty(key);
 			if (attrName != null) {
-				String combinedHostAndSchema = getDatabaseSchemaForComponentInput(c);
-				String host = DatabaseTable.getHost(combinedHostAndSchema);
-				String schema = DatabaseTable.getSchema(combinedHostAndSchema);
+				DatabaseLocation location = getDatabaseLocation(c, false);
 				// analyse query component
 				String queryValue = c.getComponentValueByName(attrName);
 				String query = contextVarResolver.replace(queryValue);
 				query = SQLCodeUtil.replaceGlobalMapVars(query);
 				query = SQLCodeUtil.convertJavaToSqlCode(query);
-				// get the host and database
 				StrictSQLParser parser = new StrictSQLParser();
-				parser.setDefaultSchema(schema);
+				parser.setDefaultSchema(location.getSchema());
 				parser.parseScriptFromCode(query);
 				for (String tableName : parser.getTablesRead()) {
-					if (host != null) {
-						tableName = host + ":" + tableName; 
-					}
-					addInputTable(new DatabaseTable(tableName));
+					addInputTable(createTable(location, tableName));
 				}
 				for (String tableName : parser.getTablesWritten()) {
-					if (host != null) {
-						tableName = host + ":" + tableName; 
-					}
-					addOutputTable(new DatabaseTable(tableName));
+					addOutputTable(createTable(location, tableName));
 				}
 				for (String tableName : parser.getTablesCreated()) {
-					if (host != null) {
-						tableName = host + ":" + tableName; 
-					}
-					addCreateTable(new DatabaseTable(tableName));
+					addCreateTable(createTable(location, tableName));
 				}
 			}
 			key = c.getComponentName() + ".SOURCE_TABLE";
@@ -89,8 +80,7 @@ public class AnalyseTables {
 				String tableName = c.getComponentValueByName(attrName);
 				if (tableName != null && tableName.replace("\"", "").trim().isEmpty() == false) {
 					String cleanName = contextVarResolver.replace(tableName);
-					String dbSchema = getDatabaseSchemaForComponentInput(c);
-					addInputTables(getDatabaseTables(dbSchema, cleanName));
+					addInputTables(getDatabaseTables(getDatabaseLocation(c, false), cleanName));
 				}
 			}
 			key = c.getComponentName() + ".TARGET_TABLE";
@@ -99,36 +89,31 @@ public class AnalyseTables {
 				// analyse output component
 				String tableName = c.getComponentValueByName(attrName);
 				String cleanName = contextVarResolver.replace(tableName);
-				String dbSchema = getDatabaseSchemaForComponentOutput(c);
-				addOutputTables(getDatabaseTables(dbSchema, cleanName));
+				addOutputTables(getDatabaseTables(getDatabaseLocation(c, true), cleanName));
 			}
 			if (c.getComponentName().equals("tCreateTable")) {
 				String tableName = c.getComponentValueByName("TABLE");
 				String cleanName = contextVarResolver.replace(tableName);
-				String dbSchema = getDatabaseSchemaForComponentOutput(c);
-				addCreateTables(getDatabaseTables(dbSchema, cleanName));
+				addCreateTables(getDatabaseTables(getDatabaseLocation(c, true), cleanName));
 			}
 		}
 	}
 	
-	private List<DatabaseTable> getDatabaseTables(String dbschema, String tableName) {
+	private static DatabaseTable createTable(DatabaseLocation location, String tableName) {
+		return location.createTable(tableName);
+	}
+	
+	private List<DatabaseTable> getDatabaseTables(DatabaseLocation location, String tableName) {
 		tableName = tableName.replace("\"", "");
 		List<DatabaseTable> list = new ArrayList<>();
 		if (tableSeparator != null) {
 			String[] names = tableName.split(tableSeparator);
 			for (String name : names) {
 				if (name != null && name.trim().isEmpty() == false) {
-					if (dbschema != null && name.contains(".") == false) {
-						if (dbschema.endsWith(":")) {
-							// dbschema contains only the host
-							name = dbschema + name;
-						} else {
-							// dbschema contains a real schema and not only the host
-							name = dbschema + "." + name;
-						}
+					if (location.getSchema() != null && name.contains(".") == false) {
+						name = location.getSchema() + "." + name;
 					}
-					DatabaseTable t = new DatabaseTable(name);
-					list.add(t);
+					list.add(createTable(location, name));
 				}
 			}
 		}
@@ -177,125 +162,75 @@ public class AnalyseTables {
 		}
 	}
 	
-	private Component getReferencedConnectionComponentForInput(Component c) throws Exception {
-		String attr = properties.getProperty(c.getComponentName() + ".SOURCE_CONN");
-		if (attr != null) {
-			String uniqueIdConn = c.getComponentValueByName(attr);
-			if (uniqueIdConn != null) {
-				Component cc = job.getComponent(uniqueIdConn);
-				return cc;
-			}
-		}
-		return null;
-	}
-	
-	private Component getReferencedConnectionComponentForOutput(Component c) throws Exception {
-		String attr = properties.getProperty(c.getComponentName() + ".TARGET_CONN");
+	private Component getReferencedConnectionComponent(Component c, boolean output) throws Exception {
+		String attr = properties.getProperty(c.getComponentName() + (output ? ".TARGET_CONN" : ".SOURCE_CONN"));
 		if (attr != null) {
 			String uniqueIdConn = c.getComponentValueByName(attr);
 			if (uniqueIdConn != null) {
 				Component cc = job.getComponent(uniqueIdConn);
 				if (cc == null) {
-					throw new Exception("Component " + uniqueIdConn + " does not exist in current job: " + c.getJob());
+					throw new Exception("Connection component " + uniqueIdConn + " used by " + c + " does not exist in job: " + job.getJobName());
 				}
 				return cc;
 			}
 		}
-		return null; 
+		throw new Exception("Component " + c + " in job: " + job.getJobName() + " uses an existing connection but no connection component is set");
 	}
 
-	private String getHost(Component dbComponent) throws Exception {
-		String attr = properties.getProperty(dbComponent.getComponentName() + ".HOST");
+	private String getValue(Component dbComponent, String propertyName) throws Exception {
+		String attr = properties.getProperty(dbComponent.getComponentName() + "." + propertyName);
 		if (attr != null) {
-			return contextVarResolver.replace(dbComponent.getComponentValueByName(attr)).replace("\"", "");
-		}
-		return null;
-	}
-	
-	private String getDatabaseName(Component dbComponent) throws Exception {
-		String attr = properties.getProperty(dbComponent.getComponentName() + ".DBNAME");
-		if (attr != null) {
-			String name = contextVarResolver.replace(dbComponent.getComponentValueByName(attr)).replace("\"", "").replace(ContextVarResolver.PLACEHOLDER, "%");
-			if (name != null && name.trim().isEmpty() == false) {
-				return name;
-			}
-		}
-		return null;
-	}
-
-	private String getSchemaName(Component dbComponent) throws Exception {
-		String attr = properties.getProperty(dbComponent.getComponentName() + ".SCHEMA");
-		if (attr != null) {
-			String schema = contextVarResolver.replace(dbComponent.getComponentValueByName(attr)).replace("\"", "").replace(ContextVarResolver.PLACEHOLDER, "%");
-			if (schema != null && schema.trim().isEmpty() == false) {
-				return schema;
+			String value = dbComponent.getComponentValueByName(attr);
+			if (value != null) {
+				value = contextVarResolver.replace(value).replace("\"", "").replace(ContextVarResolver.PLACEHOLDER, "%");
+				if (value.trim().isEmpty() == false) {
+					return value.trim();
+				}
 			}
 		}
 		return null;
 	}
 	
-	private String getDatabaseSchemaForComponentOutput(Component c) throws Exception {
+	/**
+	 * Host, database and default schema of the tables of a component.
+	 * Follows the referenced connection component if the component uses one.
+	 * @param c the component
+	 * @param output true if the component writes (uses TARGET_CONN), false if it reads (uses SOURCE_CONN)
+	 */
+	private DatabaseLocation getDatabaseLocation(Component c, boolean output) throws Exception {
 		if (c == null) {
 			throw new Exception("component cannot be null");
 		}
-		boolean useAlwaysConnection = "true".equals(properties.get(c.getComponentName() + ".USE_ALWAYS_CONN"));
-		String attr = (String) properties.get(c.getComponentName() + ".USE_EXISTING_CONNECTION");
+		boolean useAlwaysConnection = "true".equals(properties.getProperty(c.getComponentName() + ".USE_ALWAYS_CONN"));
+		String attr = properties.getProperty(c.getComponentName() + ".USE_EXISTING_CONNECTION");
 		if (attr == null) {
 			attr = "USE_EXISTING_CONNECTION";
 		}
 		boolean useExternalConnection = useAlwaysConnection || "true".equals(c.getComponentValueByName(attr));
 		if (useExternalConnection) {
-			Component cc = getReferencedConnectionComponentForOutput(c);
-			return getDatabaseSchemaForComponentOutput(cc);
+			Component cc = getReferencedConnectionComponent(c, output);
+			return getDatabaseLocation(cc, output);
 		}
-		String database = getDatabaseName(c);
-		String schema = getSchemaName(c);
-		String dbSchema = null;
-		if (database != null) {
-			dbSchema = database;
+		String dbType = properties.getProperty(c.getComponentName() + ".DB_TYPE");
+		if (dbType != null) {
+			return databaseLocationResolver.resolve(c, dbType, properties.getProperty(c.getComponentName() + ".JDBC_URL"));
 		}
+		// DBNAME is not a field of its own here, it becomes part of the table name
+		String database = getValue(c, "DBNAME");
+		String schema = getValue(c, "SCHEMA");
+		String dbSchema = database;
 		if (schema != null) {
-			if (dbSchema != null) {
-				dbSchema = dbSchema + "." + schema;
-			} else {
-				dbSchema = schema;
+			dbSchema = (dbSchema != null ? dbSchema + "." : "") + schema;
+		}
+		String host = getValue(c, "HOST");
+		if (host != null) {
+			// a JDBC URL becomes the part after //
+			int posSlash = host.indexOf("//");
+			if (posSlash > 0) {
+				host = host.substring(posSlash + 2);
 			}
 		}
-		String host = getHost(c);
-		if (host != null) {
-			dbSchema = host + ":" + (dbSchema != null ? dbSchema : "");
-		}
-		return dbSchema;
-	}
-
-	private String getDatabaseSchemaForComponentInput(Component c) throws Exception {
-		if (c == null) {
-			throw new Exception("component cannot be null");
-		}
-		boolean useAlwaysConnection = "true".equals(properties.get(c.getComponentName() + ".USE_ALWAYS_CONN"));
-		boolean useExternalConnection = useAlwaysConnection || "true".equals(c.getComponentValueByName("USE_EXISTING_CONNECTION"));
-		if (useExternalConnection) {
-			Component cc = getReferencedConnectionComponentForInput(c);
-			return getDatabaseSchemaForComponentInput(cc);
-		}
-		String database = getDatabaseName(c);
-		String schema = getSchemaName(c);
-		String dbSchema = null;
-		if (database != null) {
-			dbSchema = database;
-		}
-		if (schema != null && schema.trim().isEmpty() == false) {
-			if (dbSchema != null) {
-				dbSchema = dbSchema + "." + schema;
-			} else {
-				dbSchema = schema;
-			}
-		}
-		String host = getHost(c);
-		if (host != null) {
-			dbSchema = host + ":" + (dbSchema != null ? dbSchema : "");
-		}
-		return dbSchema;
+		return DatabaseLocation.legacy(host, dbSchema);
 	}
 
 	public List<DatabaseTable> getListInputTables() {

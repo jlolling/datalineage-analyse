@@ -71,9 +71,11 @@ public class Component {
 				jsonPath = name.substring(pos);
 			}
 			for (ComponentAttribute a : listAttributes) {
-				a.setJsonPath(jsonPath); // if not null the the value will be extracted by json path
-				if (a.getName().equals(actualName) && a.getValue() != null) {
-					return a;
+				if (a.getName().equals(actualName)) {
+					a.setJsonPath(jsonPath); // if not null the value will be extracted by json path
+					if (a.getValue() != null) {
+						return a;
+					}
 				}
 			}
 		}
