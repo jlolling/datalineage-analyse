@@ -11,6 +11,9 @@ import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.view.CreateView;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
+import net.sf.jsqlparser.statement.merge.Merge;
+import net.sf.jsqlparser.statement.select.FromItem;
+import net.sf.jsqlparser.statement.select.FromItemVisitor;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
@@ -130,6 +133,33 @@ public class TableAndProcedureNameFinder extends TablesNamesFinder {
 	public void visit(Upsert stat) {
 		currentStatement = stat;
 		super.visit(stat);
+	}
+
+	/**
+	 * MERGE INTO target USING source: the target is written, the source (table or query) is read.
+	 */
+	@Override
+	public void visit(Merge stat) {
+		if (stat.getWithItemsList() != null) {
+			for (WithItem withItem : stat.getWithItemsList()) {
+				withItem.accept((SelectVisitor) this);
+			}
+		}
+		currentStatement = stat;
+		String target = extractTableName(stat.getTable());
+		if (listTableNamesOutput.contains(target) == false) {
+			listTableNamesOutput.add(target);
+		}
+		FromItem source = stat.getFromItem();
+		if (source instanceof Table) {
+			String name = extractTableName((Table) source);
+			if (otherItemNames.contains(name.toLowerCase()) == false && listTableNamesInput.contains(name) == false) {
+				listTableNamesInput.add(name);
+			}
+		} else if (source != null) {
+			// a query: its tables are read
+			source.accept((FromItemVisitor) this);
+		}
 	}
 
 	@Override

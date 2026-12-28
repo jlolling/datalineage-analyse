@@ -1223,4 +1223,83 @@ public class TestStrictSQLParser {
 		assertTrue("threads before: " + before + " after: " + after, after <= before + 1);
 	}
 
+	private static StrictSQLParser parse(String script) throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseScriptFromCode(script);
+		return p;
+	}
+
+	@Test
+	public void testMerge() throws Exception {
+		StrictSQLParser p = parse("merge into tgt t using src s on (t.id = s.id) when matched then update set t.v = s.v when not matched then insert (id, v) values (s.id, s.v)");
+		assertEquals("[dflt.tgt]", p.getTablesWritten().toString());
+		assertEquals("[dflt.src]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testMergeUsingQuery() throws Exception {
+		StrictSQLParser p = parse("merge into core.tgt t using (select a.id, b.v from s1 a join stage.s2 b on a.id = b.id) s on (t.id = s.id) when matched then update set t.v = s.v");
+		assertEquals("[core.tgt]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s1, stage.s2]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testReplaceAndUpsert() throws Exception {
+		StrictSQLParser p = parse("replace into tgt (id) select id from src;\nupsert into tgt2 (id) values (1)");
+		assertEquals("[dflt.tgt, dflt.tgt2]", p.getTablesWritten().toString());
+		assertEquals("[dflt.src]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testTemporaryTablesIgnored() throws Exception {
+		StrictSQLParser p = parse("create temporary table TMP1 as select a from src1;\n"
+				+ "insert into tmp1 select a from src2;\n"
+				+ "insert into tgt select a from Tmp1;\n"
+				+ "create view v1 as select a from tmp1");
+		assertEquals("[dflt.src1, dflt.src2]", p.getTablesRead().toString());
+		assertEquals("[dflt.tgt]", p.getTablesWritten().toString());
+		assertEquals("[dflt.v1]", p.getTablesCreated().toString());
+	}
+
+	@Test
+	public void testFallbackKeepsSchemaAndTarget() throws Exception {
+		StrictSQLParser p = parse("insert into tgt2 select a from src3 where a = %%% ");
+		assertTrue(p.getParserErrorLog() != null);
+		assertEquals("[dflt.src3]", p.getTablesRead().toString());
+		assertEquals("[dflt.tgt2]", p.getTablesWritten().toString());
+	}
+
+	@Test
+	public void testFallbackSelectForUpdateIsNoTarget() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCodeSimple("select a from src5 for update nowait");
+		assertEquals("[src5]", p.getTablesRead().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+	}
+
+	@Test
+	public void testAllStatementsOfOneCall() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCode("insert into t1 select a from s1; insert into t2 select a from s2");
+		assertEquals("[t1, t2]", p.getTablesWritten().toString());
+		assertEquals("[s1, s2]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testAtSignFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.parseStatementFromCode("select a from s1 where b = @param");
+		assertEquals("[s1]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testResetClearsErrors() throws Exception {
+		StrictSQLParser p = parse("insert into tgt2 select a from src3 where a = %%% ");
+		assertTrue(p.getParserErrorLog() != null);
+		p.reset();
+		assertTrue(p.getParserErrorLog() == null);
+		assertTrue(p.getTablesRead().isEmpty());
+	}
+
 }

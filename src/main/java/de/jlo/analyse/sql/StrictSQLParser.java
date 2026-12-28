@@ -7,18 +7,20 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.parser.CCJSqlParser;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.parser.StringProvider;
 import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.Statements;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.view.CreateView;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
+import net.sf.jsqlparser.statement.merge.Merge;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.truncate.Truncate;
 import net.sf.jsqlparser.statement.update.Update;
+import net.sf.jsqlparser.statement.upsert.Upsert;
 
 public class StrictSQLParser {
 	
@@ -54,6 +56,8 @@ public class StrictSQLParser {
 		listCreateTables = new ArrayList<>();
 		listCreateTempTables = new ArrayList<>();
 		listFunctions = new ArrayList<>();
+		errorText = new StringBuilder();
+		parsedSQLCode = null;
 	}
 	
 	public String getParserErrorLog() {
@@ -65,49 +69,58 @@ public class StrictSQLParser {
 	}
 	
 	public void parseScriptFromFile(String scriptPath) throws Exception {
-		String code = SQLCodeUtil.readContentfromFile(scriptPath, null);
-		SimpleSQLParser sp = new SimpleSQLParser();
-		sp.parseScript(code);
-		List<SQLStatement> list = sp.getStatements();
-		int index = 0;
-		for (SQLStatement stat : list) {
-			try {
-				index++;
-				parseStatementFromCode(stat.getSQL());
-			} catch (Exception e) {
-				String message = "Statement #" + index + " starting at line: " + stat.getStartLineNumber() + " SQL:\n" + getParsedSQLCode() + "\nfails: " + e.getMessage();
-				if (errorText.length() > 0) {
-					errorText.append("\n##############################\n");
-				}
-				errorText.append(message);
-				StringWriter sw = new StringWriter();
-				PrintWriter pw = new PrintWriter(sw);
-				e.printStackTrace(pw);
-				errorText.append("\nStacktrace:\n");
-				errorText.append(sw.toString());
+		parseScriptFromCode(SQLCodeUtil.readContentfromFile(scriptPath, null));
+	}
+	
+	private static boolean containsIgnoreCase(List<String> list, String name) {
+		for (String n : list) {
+			if (n.equalsIgnoreCase(name)) {
+				return true;
 			}
+		}
+		return false;
+	}
+	
+	/**
+	 * Adds the table once (case ignored), temporary tables of the script are not added
+	 */
+	private void addTable(List<String> list, String name) {
+		if (name == null || name.trim().isEmpty()) {
+			return;
+		}
+		if (list != listCreateTempTables && containsIgnoreCase(listCreateTempTables, name)) {
+			return;
+		}
+		if (containsIgnoreCase(list, name) == false) {
+			list.add(name);
 		}
 	}
 	
+	/**
+	 * Fallback for a statement JSqlParser cannot parse: finds the tables with regular expressions
+	 * @param sql the statement
+	 */
 	public void parseStatementFromCodeSimple(String sql) {
-		List<String> tables = SimpleSQLParser.findFromTables(parsedSQLCode);
-		for (String name : tables) {
-			if (listInputTables.contains(name) == false && listCreateTempTables.contains(name) == false) {
-				listInputTables.add(name);
+		if (sql == null || sql.trim().isEmpty()) {
+			return;
+		}
+		for (String name : SimpleSQLParser.findFromTables(sql)) {
+			addTable(listInputTables, getFullQualifiedName(name));
+		}
+		String code = SimpleSQLParser.removeAllComments(sql).trim().toLowerCase();
+		if (code.startsWith("insert") || code.startsWith("update") || code.startsWith("merge")
+				|| code.startsWith("replace") || code.startsWith("upsert")) {
+			String tableName = SimpleSQLParser.findInsertUpdateTables(sql);
+			if (tableName != null) {
+				addTable(listOutputTables, getFullQualifiedName(tableName));
 			}
 		}
-		String tableName = SimpleSQLParser.findCreateViewName(parsedSQLCode);
-		if (tableName != null) {
-			if (listCreateTables.contains(tableName) == false) {
-				listCreateTables.add(tableName);
-			}
-		}
-		tableName = SimpleSQLParser.findCreateTableName(parsedSQLCode);
-		if (tableName != null) {
-			if (listCreateTables.contains(tableName) == false) {
-				listCreateTables.add(tableName);
-			}
-		}
+		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateViewName(sql)));
+		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateTableName(sql)));
+	}
+	
+	private String qualifyIfNotNull(String name) {
+		return name != null ? getFullQualifiedName(name) : null;
 	}
 	
 	public void parseStatementFromCode(String sql) throws Exception {
@@ -119,120 +132,74 @@ public class StrictSQLParser {
 								SQLCodeUtil.replaceHashCommentsAndAssignments(
 								SQLCodeUtil.removeBraketsAroundNumbers(
 								SQLCodeUtil.cleanupEmptyLines(sql)))));
-		// the executor runs the parser with timeout, it must be shut down, otherwise its thread keeps the JVM alive
-		ExecutorService executor = Executors.newSingleThreadExecutor();
+		Statements statements = null;
 		try {
-			CCJSqlParser parser = new CCJSqlParser(new StringProvider(parsedSQLCode))
-					.withTimeOut(timeout)
-					.withAllowComplexParsing(true)
-					.withSquareBracketQuotation(true);
-			Statement stmt = CCJSqlParserUtil.parseStatements(parser, executor).get(0);
-			analyseStatement(stmt);
+			statements = parse(parsedSQLCode);
 		} catch (Exception e) {
-			if (e.getMessage().contains("unexpected token: \"@\"")) {
+			String message = e.getMessage();
+			if (message != null && message.contains("unexpected token: \"@\"")) {
 				parsedSQLCode = parsedSQLCode.replace("@", ":");
-				Statement stmt = CCJSqlParserUtil.parseStatements(parsedSQLCode).get(0);
-				analyseStatement(stmt);
+				try {
+					statements = parse(parsedSQLCode);
+				} catch (Exception e2) {
+					parseStatementFromCodeSimple(parsedSQLCode);
+					throw e2;
+				}
 			} else {
 				parseStatementFromCodeSimple(parsedSQLCode);
 				throw e;
 			}
+		}
+		for (Statement stmt : statements) {
+			analyseStatement(stmt);
+		}
+	}
+	
+	/**
+	 * Parses with timeout. The executor gets a daemon thread and is shut down:
+	 * the parser does not stop when interrupted, after a timeout its thread must not keep the JVM alive.
+	 */
+	private Statements parse(String code) throws Exception {
+		ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+			Thread t = new Thread(r, "StrictSQLParser");
+			t.setDaemon(true);
+			return t;
+		});
+		try {
+			CCJSqlParser parser = new CCJSqlParser(new StringProvider(code))
+					.withTimeOut(timeout)
+					.withAllowComplexParsing(true)
+					.withSquareBracketQuotation(true);
+			return CCJSqlParserUtil.parseStatements(parser, executor);
 		} finally {
 			executor.shutdownNow();
 		}
 	}
 	
-	private void analyseStatement(Statement stmt) throws Exception {
-		if (stmt instanceof Insert || stmt instanceof Update || stmt instanceof Delete || stmt instanceof Truncate) {
-			TableAndProcedureNameFinder tablesNamesFinder = new TableAndProcedureNameFinder();
-			tablesNamesFinder.analyse(stmt);
-			List<String> tableList = tablesNamesFinder.getListTableNamesOutput();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listOutputTables.contains(name) == false) {
-					listOutputTables.add(name);
-				}
-			}
-			tableList = tablesNamesFinder.getListTableNamesInput();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listInputTables.contains(name) == false && listCreateTempTables.contains(name) == false) {
-					listInputTables.add(name);
-				}
-			}
-		} else if (stmt instanceof Select) {
-			TableAndProcedureNameFinder tablesNamesFinder = new TableAndProcedureNameFinder();
-			tablesNamesFinder.analyse(stmt);
-			List<String> tableList = tablesNamesFinder.getListTableNamesInput();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listInputTables.contains(name) == false && listCreateTempTables.contains(name) == false) {
-					listInputTables.add(name);
-				}
-			}
-			List<String> functionList = tablesNamesFinder.getListFunctionSignatures();
-			for (String name : functionList) {
-				if (listFunctions.contains(name) == false) {
-					listFunctions.add(name);
-				}
-			}
-		} else if (stmt instanceof Function) {
-			TableAndProcedureNameFinder tablesNamesFinder = new TableAndProcedureNameFinder();
-			tablesNamesFinder.analyse(stmt);
-			List<String> functionList = tablesNamesFinder.getListFunctionSignatures();
-			for (String name : functionList) {
-				if (listFunctions.contains(name) == false) {
-					listFunctions.add(name);
-				}
-			}
-			List<String> tableList = tablesNamesFinder.getListTableNamesInput();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listInputTables.contains(name) == false && listCreateTempTables.contains(name) == false) {
-					listInputTables.add(name);
-				}
-			}
-		} else if (stmt instanceof CreateTable) {
-			TableAndProcedureNameFinder tablesNamesFinder = new TableAndProcedureNameFinder();
-			tablesNamesFinder.analyse(stmt);
-			List<String> tableList = tablesNamesFinder.getListTableNamesCreate();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listCreateTables.contains(name) == false) {
-					listCreateTables.add(name);
-				}
-			}
-			tableList = tablesNamesFinder.getListTableNamesTemp();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listCreateTempTables.contains(name) == false) {
-					listCreateTempTables.add(name);
-				}
-			}
-			tableList = tablesNamesFinder.getListTableNamesInput();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				// prevent we list temporary tables here
-				if (listInputTables.contains(name) == false && listCreateTempTables.contains(name) == false) {
-					listInputTables.add(name);
-				}
-			}
-		} else if (stmt instanceof CreateView) {
-			TableAndProcedureNameFinder tablesNamesFinder = new TableAndProcedureNameFinder();
-			tablesNamesFinder.analyse(stmt);
-			List<String> tableList = tablesNamesFinder.getListTableNamesCreate();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listCreateTables.contains(name) == false) {
-					listCreateTables.add(name);
-				}
-			}
-			tableList = tablesNamesFinder.getListTableNamesInput();
-			for (String tableName : tableList) {
-				String name = getFullQualifiedName(tableName);
-				if (listInputTables.contains(name) == false) {
-					listInputTables.add(name);
-				}
+	private void analyseStatement(Statement stmt) {
+		if ((stmt instanceof Insert || stmt instanceof Update || stmt instanceof Upsert || stmt instanceof Merge
+				|| stmt instanceof Delete || stmt instanceof Truncate || stmt instanceof Select
+				|| stmt instanceof CreateTable || stmt instanceof CreateView) == false) {
+			return;
+		}
+		TableAndProcedureNameFinder tablesNamesFinder = new TableAndProcedureNameFinder();
+		tablesNamesFinder.analyse(stmt);
+		// temporary tables first: they are excluded from the other lists
+		for (String tableName : tablesNamesFinder.getListTableNamesTemp()) {
+			addTable(listCreateTempTables, getFullQualifiedName(tableName));
+		}
+		for (String tableName : tablesNamesFinder.getListTableNamesCreate()) {
+			addTable(listCreateTables, getFullQualifiedName(tableName));
+		}
+		for (String tableName : tablesNamesFinder.getListTableNamesOutput()) {
+			addTable(listOutputTables, getFullQualifiedName(tableName));
+		}
+		for (String tableName : tablesNamesFinder.getListTableNamesInput()) {
+			addTable(listInputTables, getFullQualifiedName(tableName));
+		}
+		for (String name : tablesNamesFinder.getListFunctionSignatures()) {
+			if (listFunctions.contains(name) == false) {
+				listFunctions.add(name);
 			}
 		}
 	}
