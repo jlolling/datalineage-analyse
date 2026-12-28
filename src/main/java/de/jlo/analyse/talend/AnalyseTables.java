@@ -9,6 +9,7 @@ import de.jlo.analyse.DatabaseLocation;
 import de.jlo.analyse.DatabaseTable;
 import de.jlo.analyse.sql.SQLCodeUtil;
 import de.jlo.analyse.sql.RemoteTable;
+import de.jlo.analyse.sql.SQLTable;
 import de.jlo.analyse.sql.StrictSQLParser;
 
 public class AnalyseTables {
@@ -116,18 +117,23 @@ public class AnalyseTables {
 		query = SQLCodeUtil.convertJavaToSqlCode(query);
 		StrictSQLParser parser = new StrictSQLParser();
 		parser.setDefaultSchema(location.getSchema());
+		if (location.isStructured()) {
+			parser.setDefaultDatabase(location.getDatabase());
+			parser.setSchemaIsDatabase(location.isSchemaIsDatabase());
+		}
 		parser.parseScriptFromCode(query);
-		for (String tableName : parser.getTablesRead()) {
-			addInputTable(createTable(location, tableName));
+		// the parser splits the names into database, schema and table
+		for (SQLTable t : parser.getTablesRead()) {
+			addInputTable(location.createTable(t));
 		}
-		for (String tableName : parser.getTablesWritten()) {
-			addOutputTable(createTable(location, tableName));
+		for (SQLTable t : parser.getTablesWritten()) {
+			addOutputTable(location.createTable(t));
 		}
-		for (String tableName : parser.getTablesCreated()) {
-			addCreateTable(createTable(location, tableName));
+		for (SQLTable t : parser.getTablesCreated()) {
+			addCreateTable(location.createTable(t));
 		}
-		for (String tableName : parser.getTablesDropped()) {
-			addTables(listDropTables, List.of(createTable(location, tableName)));
+		for (SQLTable t : parser.getTablesDropped()) {
+			addTables(listDropTables, List.of(location.createTable(t)));
 		}
 		// tables of the other database of an Exasol IMPORT or EXPORT
 		for (RemoteTable t : parser.getRemoteTablesRead()) {

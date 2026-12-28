@@ -1,5 +1,8 @@
 package de.jlo.analyse;
 
+import de.jlo.analyse.sql.SQLTable;
+import de.jlo.analyse.sql.StrictSQLParser;
+
 /**
  * Where tables of a component live: the database server (host), the database name
  * (for Oracle the SID, service name or TNS alias) and the default schema used
@@ -75,6 +78,22 @@ public class DatabaseLocation {
 	 */
 	public boolean isSchemaIsDatabase() {
 		return schemaIsDatabase;
+	}
+
+	/**
+	 * Builds the table for a table found by the {@link StrictSQLParser}, the name already split into
+	 * database, schema and table. A table without database gets the database of this location.
+	 * For a location without known database type (legacy) the database stays part of the name.
+	 * @param table the table of the parser
+	 * @return the table
+	 */
+	public DatabaseTable createTable(SQLTable table) {
+		if (structured == false) {
+			// legacy: the database is part of the name
+			return new DatabaseTable(host, database, table.toString());
+		}
+		String name = table.getSchemaName() != null ? table.getSchemaName() + "." + table.getTableName() : table.getTableName();
+		return new DatabaseTable(host, table.getDatabaseName() != null ? table.getDatabaseName() : database, name);
 	}
 
 	/**

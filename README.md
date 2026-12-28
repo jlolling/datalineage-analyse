@@ -176,18 +176,22 @@ Context variables without a value become `%`.
 
 # Analysing SQL
 
-`StrictSQLParser` lists the tables of SQL statements or scripts as names (`getTablesRead()`, `getTablesWritten()`, `getTablesCreated()`, `getTablesDropped()`). The methods `getSQLTablesRead()`, `getSQLTablesWritten()`, `getSQLTablesCreated()` and `getSQLTablesDropped()` return the same tables as `SQLTable`, the name split into database, schema and table like it is done for the tables of components:
+`StrictSQLParser` lists the tables of SQL statements or scripts. `getTablesRead()`, `getTablesWritten()`, `getTablesCreated()` and `getTablesDropped()` return `SQLTable` objects, the name split into database, schema and table like it is done for the tables of components. `getAbsoluteTablesRead()`, `getAbsoluteTablesWritten()`, `getAbsoluteTablesCreated()` and `getAbsoluteTablesDropped()` return the same tables as strings `database.schema.table` (`SQLTable.getAbsoluteName()`):
 
 ```java
 StrictSQLParser parser = new StrictSQLParser();
 parser.setDefaultSchema("dbo");       // for tables without schema
 parser.setDefaultDatabase("sales");   // for tables without database, e.g. the database of the connection
 parser.parseScriptFromCode("insert into archive.dbo.orders_old select * from orders");
-for (SQLTable t : parser.getSQLTablesRead()) {
+for (SQLTable t : parser.getTablesRead()) {
     t.getDatabaseName();  // sales
     t.getSchemaName();    // dbo
     t.getTableName();     // orders
+    t.getAbsoluteName();  // sales.dbo.orders
 }
+parser.getAbsoluteTablesWritten();    // [archive.dbo.orders_old]
 ```
 
-`database.schema.table` sets all three parts, `schema.table` schema and table (database: the default database), `table` only the table. For MySQL and MariaDB, where database and schema are the same, call `setSchemaIsDatabase(true)`: then `database.table` is database and table, the schema is null. A name with more than three parts (MS SQL Server linked server `server.database.schema.table`) keeps the leading parts in the database (`server.database`). The parts keep the case of the statement, `equals` ignores it.
+`database.schema.table` sets all three parts, `schema.table` schema and table (database: the default database), `table` only the table. Parts that are not known (no default database or schema) are left out of the absolute name, e.g. `dbo.orders` or `orders`. For MySQL and MariaDB, where database and schema are the same, call `setSchemaIsDatabase(true)`: then `database.table` is database and table, the schema is null and the absolute name is `database.table`. A name with more than three parts (MS SQL Server linked server `server.database.schema.table`) keeps the leading parts in the database (`server.database`). The parts keep the case of the statement, `equals` ignores it.
+
+Up to version 2.4 `getTablesRead()` etc. returned the names as strings: use `getAbsoluteTablesRead()` etc. instead (without default database the strings are the same as before).
