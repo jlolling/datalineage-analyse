@@ -35,6 +35,7 @@ public class StrictSQLParser {
 	
 	private static final Pattern DROP_TABLE_PATTERN = Pattern.compile("^drop\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern ALTER_RENAME_PATTERN = Pattern.compile("^alter\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)\\s+rename\\s+to\\s+([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SP_RENAME_PATTERN = Pattern.compile("^(?:exec(?:ute)?\\s+)?(?:\\[?\\w+\\]?\\.)*\\[?sp_rename\\]?\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -54,6 +55,80 @@ public class StrictSQLParser {
 	
 	public StrictSQLParser() {}
 	
+	/**
+	 * MSSQL: [EXEC[UTE]] [sys.]sp_rename [@objname =] 'old', [@newname =] 'new' [, [@objtype =] 'OBJECT'].
+	 * The table stays in its schema. Other object types (COLUMN, INDEX, ...) are ignored.
+	 * @return true if the statement is a call of sp_rename
+	 */
+	private boolean analyseSpRename(String sql) {
+		Matcher m = SP_RENAME_PATTERN.matcher(SimpleSQLParser.removeAllComments(sql).trim());
+		if (m.find() == false) {
+			return false;
+		}
+		String objName = null;
+		String newName = null;
+		String objType = null;
+		List<String> args = splitArguments(m.group(1));
+		for (int i = 0; i < args.size(); i++) {
+			String arg = args.get(i).trim();
+			String param = null;
+			if (arg.startsWith("@")) {
+				int pos = arg.indexOf('=');
+				if (pos > 0) {
+					param = arg.substring(1, pos).trim().toLowerCase();
+					arg = arg.substring(pos + 1).trim();
+				}
+			}
+			String value = unquoteArgument(arg);
+			if ("objname".equals(param) || (param == null && i == 0)) {
+				objName = value;
+			} else if ("newname".equals(param) || (param == null && i == 1)) {
+				newName = value;
+			} else if ("objtype".equals(param) || (param == null && i == 2)) {
+				objType = value;
+			}
+		}
+		if (objName != null && newName != null && (objType == null || "OBJECT".equalsIgnoreCase(objType))) {
+			addRename(objName, newName, true);
+		}
+		return true;
+	}
+
+	private static List<String> splitArguments(String code) {
+		List<String> args = new ArrayList<>();
+		StringBuilder sb = new StringBuilder();
+		boolean inString = false;
+		for (int i = 0; i < code.length(); i++) {
+			char c = code.charAt(i);
+			if (c == '\'') {
+				inString = !inString;
+			} else if (inString == false && (c == ',' || c == ';')) {
+				args.add(sb.toString());
+				sb.setLength(0);
+				if (c == ';') {
+					return args;
+				}
+				continue;
+			}
+			sb.append(c);
+		}
+		if (sb.toString().trim().isEmpty() == false) {
+			args.add(sb.toString());
+		}
+		return args;
+	}
+
+	private static String unquoteArgument(String arg) {
+		String value = arg.trim();
+		if ((value.startsWith("N'") || value.startsWith("n'")) && value.length() > 1) {
+			value = value.substring(1);
+		}
+		if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
+			value = value.substring(1, value.length() - 1).replace("''", "'");
+		}
+		return value.trim();
+	}
+
 	/**
 	 * A renamed table is dropped with its old name and created with its new name.
 	 * @param oldName the table renamed
@@ -145,6 +220,9 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			return;
 		}
+		if (analyseSpRename(sql)) {
+			return;
+		}
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
@@ -184,6 +262,10 @@ public class StrictSQLParser {
 	public void parseStatementFromCode(String sql) throws Exception {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
+		}
+		if (analyseSpRename(sql)) {
+			parsedSQLCode = sql;
+			return;
 		}
 		if (ExasolImportExportParser.isImportOrExport(sql)) {
 			// Exasol IMPORT and EXPORT are not known by JSqlParser

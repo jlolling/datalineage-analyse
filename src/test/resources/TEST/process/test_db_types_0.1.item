@@ -303,4 +303,10 @@
     <elementParameter field="CLOSED_LIST" name="TABLE_ACTION" value="CREATE"/>
     <elementParameter field="CHECK" name="PARALLELIZE" value="true"/>
   </node>
+  <node componentName="tMSSqlRow" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBRow_40"/>
+    <elementParameter field="CHECK" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="COMPONENT_LIST" name="CONNECTION" value="tDBConnection_3"/>
+    <elementParameter field="MEMO_SQL" name="QUERY" value="&quot;EXEC sp_rename 'etl.t_load_new', 't_load'&quot;"/>
+  </node>
 </talendfile:ProcessType>

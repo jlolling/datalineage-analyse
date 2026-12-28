@@ -1395,4 +1395,18 @@ public class TestStrictSQLParser {
 		assertEquals("[dflt.b, dflt.d]", p.getTablesCreated().toString());
 	}
 
+	@Test
+	public void testSpRename() throws Exception {
+		StrictSQLParser p = parse("EXEC sp_rename 'sales.old_orders', 'orders';\n"
+				+ "-- comment\nexecute sys.sp_rename @objname = N'[dbo].[t_a]', @newname = N't_b', @objtype = 'OBJECT';\n"
+				+ "sp_rename 'c', 'd';\n"
+				+ "EXEC sp_rename 'dbo.t_x.col1', 'col2', 'COLUMN';\n"
+				+ "exec sp_rename @newname = 'f_new', @objname = 'f_old'");
+		// the table stays in its schema, a column rename is ignored
+		assertEquals("[sales.old_orders, dbo.t_a, dflt.c, dflt.f_old]", p.getTablesDropped().toString());
+		assertEquals("[sales.orders, dbo.t_b, dflt.d, dflt.f_new]", p.getTablesCreated().toString());
+		assertTrue(p.getTablesRead().isEmpty());
+		assertTrue(p.getTablesWritten().isEmpty());
+	}
+
 }

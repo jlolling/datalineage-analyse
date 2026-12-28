@@ -34,7 +34,7 @@ Both flows are optional. Every row of one flow is independent of the row of the 
 | LOCATION | `host/database`, only the host if there is no database name (e.g. Exasol), null if neither is known. |
 | IO_TYPE | `read`, `write`, `create` or `drop`. |
 
-All names are in lower case. A table written and created by the same job gets two rows. `drop` comes from DROP TABLE in SQL, from renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE: old name `drop`, new name `create`) and from the table action drop and create (then the table also gets a `create` row).
+All names are in lower case. A table written and created by the same job gets two rows. `drop` comes from DROP TABLE in SQL, from renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE, MSSQL `sp_rename`: old name `drop`, new name `create`) and from the table action drop and create (then the table also gets a `create` row).
 Which components are analysed and how host, database and schema are found is described in the [README](../README.md#host-database-and-schema).
 
 ### JOB_CHAIN

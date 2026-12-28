@@ -400,11 +400,14 @@ public class TestAnalyseTables {
 		for (DatabaseTable t : created) {
 			assertFalse("not created: " + t, t.getTableName().startsWith("ta_my") || t.getTableName().equals("orders_copy"));
 		}
-		assertEquals("Number created tables wrong", 13, created.size());
+		// MSSQL sp_rename in tMSSqlRow: new name created, old name dropped
+		assertContains(created, "sqlhost", "sales", "etl.t_load");
+		assertEquals("Number created tables wrong", 14, created.size());
 		// DROP_CREATE drops the table as well, CREATE_IF_NOT_EXISTS and CREATE do not
 		List<DatabaseTable> dropped = a.getListDropTables();
 		assertContains(dropped, "sqlhost", "sales", "dbo.ta_ms");
-		assertEquals("Number dropped tables wrong", 1, dropped.size());
+		assertContains(dropped, "sqlhost", "sales", "etl.t_load_new");
+		assertEquals("Number dropped tables wrong", 2, dropped.size());
 	}
 
 	@Test
