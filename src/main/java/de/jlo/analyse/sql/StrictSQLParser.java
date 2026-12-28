@@ -36,6 +36,7 @@ public class StrictSQLParser {
 	private static final Pattern DROP_TABLE_PATTERN = Pattern.compile("^drop\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern ALTER_RENAME_PATTERN = Pattern.compile("^alter\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)\\s+rename\\s+to\\s+([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern SP_RENAME_PATTERN = Pattern.compile("^(?:exec(?:ute)?\\s+)?(?:\\[?\\w+\\]?\\.)*\\[?sp_rename\\]?\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern SELECT_INTO_PATTERN = Pattern.compile("^(?:with\\b.*?)?select\\b.*?\\binto\\s+(?:(temp|temporary|unlogged)\\s+)?(?:table\\s+)?([^\\s,;()]+)\\s+from\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -237,6 +238,18 @@ public class StrictSQLParser {
 		Matcher drop = DROP_TABLE_PATTERN.matcher(code);
 		if (drop.find()) {
 			addTable(listDropTables, getFullQualifiedName(drop.group(1)));
+		}
+		Matcher selectInto = SELECT_INTO_PATTERN.matcher(code);
+		if (selectInto.find()) {
+			String name = selectInto.group(2);
+			if (name.startsWith("@") == false && name.startsWith(":") == false
+					&& name.equals("outfile") == false && name.equals("dumpfile") == false) {
+				if (selectInto.group(1) != null && selectInto.group(1).startsWith("temp") || name.startsWith("#")) {
+					addTable(listCreateTempTables, getFullQualifiedName(name));
+				} else {
+					addTable(listCreateTables, getFullQualifiedName(name));
+				}
+			}
 		}
 		Matcher alterRename = ALTER_RENAME_PATTERN.matcher(code);
 		if (alterRename.find()) {

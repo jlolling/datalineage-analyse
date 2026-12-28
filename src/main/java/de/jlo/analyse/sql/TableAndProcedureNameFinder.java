@@ -86,7 +86,29 @@ public class TableAndProcedureNameFinder extends TablesNamesFinder {
     @Override
     public void visit(PlainSelect plainSelect) {
 	    	currentStatement = plainSelect;
+	    	addSelectIntoTable(plainSelect.getIntoTables());
 	    	super.visit(plainSelect);
+    }
+
+    /**
+     * SELECT ... INTO table FROM ... (MSSQL, PostgreSQL) creates the table.
+     * Several targets or names starting with @ or : are variables, #name is a MSSQL temporary table.
+     */
+    private void addSelectIntoTable(List<Table> intoTables) {
+    		if (intoTables == null || intoTables.size() != 1) {
+    			return;
+    		}
+    		String name = extractTableName(intoTables.get(0));
+    		if (name == null || name.isEmpty() || name.startsWith("@") || name.startsWith(":")) {
+    			return;
+    		}
+    		if (name.startsWith("#")) {
+    			if (listTempTableNames.contains(name) == false) {
+    				listTempTableNames.add(name);
+    			}
+    		} else if (listTableNamesCreate.contains(name) == false) {
+    			listTableNamesCreate.add(name);
+    		}
     }
 
 	@Override

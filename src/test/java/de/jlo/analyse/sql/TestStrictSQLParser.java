@@ -1409,4 +1409,39 @@ public class TestStrictSQLParser {
 		assertTrue(p.getTablesWritten().isEmpty());
 	}
 
+	@Test
+	public void testSelectInto() throws Exception {
+		StrictSQLParser p = parse("SELECT a, b INTO new_t FROM src s JOIN s2 ON s.id = s2.id;\n"
+				+ "select * into dbo.t2 from (select x from s3) q;\n"
+				+ "with c as (select 1 x from s11) select * into t12 from c;\n"
+				+ "SELECT * INTO #tmp FROM s4;\n"
+				+ "insert into t13 select * from #tmp");
+		assertEquals("[dflt.new_t, dbo.t2, dflt.t12]", p.getTablesCreated().toString());
+		assertEquals("[dflt.src, dflt.s2, dflt.s3, dflt.s11, dflt.s4]", p.getTablesRead().toString());
+		// the MSSQL temporary table is left out
+		assertEquals("[dflt.t13]", p.getTablesWritten().toString());
+	}
+
+	@Test
+	public void testSelectIntoVariables() throws Exception {
+		StrictSQLParser p = parse("select a, b into v1, v2 from s8;\nselect a into @v from s9;\nselect a, b into @v1, @v2 from s10");
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertEquals("[dflt.s8, dflt.s9, dflt.s10]", p.getTablesRead().toString());
+	}
+
+	@Test
+	public void testSelectIntoFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("SELECT * INTO UNLOGGED t6 FROM s6");
+		assertEquals("[dflt.t6]", p.getTablesCreated().toString());
+		p.reset();
+		p.parseStatementFromCodeSimple("SELECT * INTO TEMP tmp2 FROM s5");
+		assertTrue(p.getTablesCreated().isEmpty());
+		p.reset();
+		p.parseStatementFromCodeSimple("SELECT a INTO OUTFILE '/tmp/x' FROM s10");
+		assertTrue(p.getTablesCreated().isEmpty());
+		assertEquals("[dflt.s10]", p.getTablesRead().toString());
+	}
+
 }
