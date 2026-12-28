@@ -5,6 +5,8 @@ import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.Executors;
 
 import net.sf.jsqlparser.parser.CCJSqlParser;
@@ -15,6 +17,7 @@ import net.sf.jsqlparser.statement.Statements;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.view.CreateView;
 import net.sf.jsqlparser.statement.delete.Delete;
+import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.merge.Merge;
 import net.sf.jsqlparser.statement.select.Select;
@@ -24,10 +27,13 @@ import net.sf.jsqlparser.statement.upsert.Upsert;
 
 public class StrictSQLParser {
 	
+	private static final Pattern DROP_TABLE_PATTERN = Pattern.compile("^drop\\s+table\\s+(?:if\\s+exists\\s+)?([^\\s;(]+)", Pattern.CASE_INSENSITIVE);
+	
 	private List<String> listInputTables = new ArrayList<>();
 	private List<String> listOutputTables = new ArrayList<>();
 	private List<String> listCreateTables = new ArrayList<>();
 	private List<String> listCreateTempTables = new ArrayList<>();
+	private List<String> listDropTables = new ArrayList<>();
 	private List<String> listFunctions = new ArrayList<>();
 	private List<RemoteTable> listRemoteTablesRead = new ArrayList<>();
 	private List<RemoteTable> listRemoteTablesWritten = new ArrayList<>();
@@ -58,6 +64,7 @@ public class StrictSQLParser {
 		listOutputTables = new ArrayList<>();
 		listCreateTables = new ArrayList<>();
 		listCreateTempTables = new ArrayList<>();
+		listDropTables = new ArrayList<>();
 		listFunctions = new ArrayList<>();
 		listRemoteTablesRead = new ArrayList<>();
 		listRemoteTablesWritten = new ArrayList<>();
@@ -120,6 +127,10 @@ public class StrictSQLParser {
 			if (tableName != null) {
 				addTable(listOutputTables, getFullQualifiedName(tableName));
 			}
+		}
+		Matcher drop = DROP_TABLE_PATTERN.matcher(code);
+		if (drop.find()) {
+			addTable(listDropTables, getFullQualifiedName(drop.group(1)));
 		}
 		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateViewName(sql)));
 		addTable(listCreateTables, qualifyIfNotNull(SimpleSQLParser.findCreateTableName(sql)));
@@ -260,6 +271,13 @@ public class StrictSQLParser {
 	}
 	
 	private void analyseStatement(Statement stmt) {
+		if (stmt instanceof Drop) {
+			Drop drop = (Drop) stmt;
+			if ("TABLE".equalsIgnoreCase(drop.getType()) && drop.getName() != null) {
+				addTable(listDropTables, getFullQualifiedName(drop.getName().getFullyQualifiedName()));
+			}
+			return;
+		}
 		if ((stmt instanceof Insert || stmt instanceof Update || stmt instanceof Upsert || stmt instanceof Merge
 				|| stmt instanceof Delete || stmt instanceof Truncate || stmt instanceof Select
 				|| stmt instanceof CreateTable || stmt instanceof CreateView) == false) {
@@ -325,6 +343,11 @@ public class StrictSQLParser {
 	
 	public List<String> getTablesCreated() {
 		return listCreateTables;
+	}
+
+	/** @return tables dropped (DROP TABLE), temporary tables of the script are not listed */
+	public List<String> getTablesDropped() {
+		return listDropTables;
 	}
 
 	/** @return tables of another database read by an Exasol IMPORT */

@@ -20,6 +20,7 @@ public class AnalyseProject {
 	public static final String IO_TYPE_READ = "read";
 	public static final String IO_TYPE_WRITE = "write";
 	public static final String IO_TYPE_CREATE = "create";
+	public static final String IO_TYPE_DROP = "drop";
 
 	private final String projectRootDir;
 	private String defaultContext = null;
@@ -71,7 +72,7 @@ public class AnalyseProject {
 		}
 
 		/**
-		 * @return read, write or create
+		 * @return read, write, create or drop
 		 */
 		public String getIoType() {
 			return ioType;
@@ -190,6 +191,9 @@ public class AnalyseProject {
 		}
 		for (DatabaseTable t : analyseTables.getListCreateTables()) {
 			jobTables.add(new TableUsage(jobName, t, IO_TYPE_CREATE));
+		}
+		for (DatabaseTable t : analyseTables.getListDropTables()) {
+			jobTables.add(new TableUsage(jobName, t, IO_TYPE_DROP));
 		}
 		AnalyseEmbeddedJobs analyseEmbeddedJobs = new AnalyseEmbeddedJobs(job);
 		analyseEmbeddedJobs.analyse();

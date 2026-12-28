@@ -36,7 +36,7 @@
         <COLUMN NAME="TABLE_NAME" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="512" NULLABLE="false" COMMENT="Table name in lower case, with schema if known (schema.table)"/>  
         <COLUMN NAME="DATABASE" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="255" NULLABLE="true" COMMENT="Database name (e.g. Oracle SID or service name), null if not known"/>  
         <COLUMN NAME="LOCATION" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="512" NULLABLE="true" COMMENT="host/database, null if not known"/>  
-        <COLUMN NAME="IO_TYPE" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="10" NULLABLE="false" COMMENT="read, write or create"/> 
+        <COLUMN NAME="IO_TYPE" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="10" NULLABLE="false" COMMENT="read, write, create or drop"/> 
       </TABLE> 
     </PARAMETER>  
     <PARAMETER NAME="SCHEMA_JOB_CHAIN" FIELD="SCHEMA_TYPE" REQUIRED="true" NUM_ROW="102" CONTEXT="JOB_CHAIN"> 

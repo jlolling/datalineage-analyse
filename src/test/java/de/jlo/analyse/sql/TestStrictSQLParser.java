@@ -1351,4 +1351,20 @@ public class TestStrictSQLParser {
 		assertEquals("rep_fact", p.getRemoteTablesCreated().get(0).getTableName());
 	}
 
+	@Test
+	public void testDropTable() throws Exception {
+		StrictSQLParser p = parse("drop table if exists old_t;\ndrop table core.old2;\ndrop view v_old;\n"
+				+ "create temporary table tmp1 as select a from s1;\ndrop table tmp1");
+		assertEquals("[dflt.old_t, core.old2]", p.getTablesDropped().toString());
+		assertTrue(p.getTablesCreated().isEmpty());
+	}
+
+	@Test
+	public void testDropTableFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		p.parseStatementFromCodeSimple("DROP TABLE IF EXISTS Old_T CASCADE %%%");
+		assertEquals("[dflt.old_t]", p.getTablesDropped().toString());
+	}
+
 }

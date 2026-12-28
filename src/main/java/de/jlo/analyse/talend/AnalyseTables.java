@@ -17,6 +17,7 @@ public class AnalyseTables {
 	private List<DatabaseTable> listInputTables = new ArrayList<>();
 	private List<DatabaseTable> listOutputTables = new ArrayList<>();
 	private List<DatabaseTable> listCreateTables = new ArrayList<>();
+	private List<DatabaseTable> listDropTables = new ArrayList<>();
 	private static Properties properties = new Properties();
 	private static boolean loadPropertiesDone = false;
 	private static final String propertiesFileName = "table-components.properties";
@@ -97,6 +98,11 @@ public class AnalyseTables {
 			if (tables != null) {
 				addCreateTables(tables);
 			}
+			// table dropped by a component (table action drop and create)
+			tables = getConfiguredTables(c, "DROP_TABLE", true);
+			if (tables != null) {
+				addTables(listDropTables, tables);
+			}
 		}
 	}
 	
@@ -119,6 +125,9 @@ public class AnalyseTables {
 		}
 		for (String tableName : parser.getTablesCreated()) {
 			addCreateTable(createTable(location, tableName));
+		}
+		for (String tableName : parser.getTablesDropped()) {
+			addTables(listDropTables, List.of(createTable(location, tableName)));
 		}
 		// tables of the other database of an Exasol IMPORT or EXPORT
 		for (RemoteTable t : parser.getRemoteTablesRead()) {
@@ -296,6 +305,14 @@ public class AnalyseTables {
 		}
 	}
 	
+	private static void addTables(List<DatabaseTable> target, List<DatabaseTable> list) {
+		for (DatabaseTable t : list) {
+			if (target.contains(t) == false) {
+				target.add(t);
+			}
+		}
+	}
+	
 	private void addCreateTable(DatabaseTable t) {
 		if (listCreateTables.contains(t) == false) {
 			listCreateTables.add(t);
@@ -406,6 +423,13 @@ public class AnalyseTables {
 
 	public List<DatabaseTable> getListCreateTables() {
 		return listCreateTables;
+	}
+
+	/**
+	 * @return the tables dropped: DROP TABLE in SQL, table action drop and create of a component
+	 */
+	public List<DatabaseTable> getListDropTables() {
+		return listDropTables;
 	}
 
 }

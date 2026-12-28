@@ -32,9 +32,9 @@ Both flows are optional. Every row of one flow is independent of the row of the 
 | TABLE_NAME | Table name, with the schema if known (`schema.table`). |
 | DATABASE | Database name (Oracle SID or service name, PostgreSQL database, Snowflake database …), null if not known. |
 | LOCATION | `host/database`, only the host if there is no database name (e.g. Exasol), null if neither is known. |
-| IO_TYPE | `read`, `write` or `create`. |
+| IO_TYPE | `read`, `write`, `create` or `drop`. |
 
-All names are in lower case. A table written and created by the same job gets two rows.
+All names are in lower case. A table written and created by the same job gets two rows. `drop` comes from DROP TABLE in SQL and from the table action drop and create (then the table also gets a `create` row).
 Which components are analysed and how host, database and schema are found is described in the [README](../README.md#host-database-and-schema).
 
 ### JOB_CHAIN

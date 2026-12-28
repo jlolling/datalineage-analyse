@@ -40,6 +40,8 @@ public class TestAnalyseProject {
 		assertTrue(rows.contains("test_db_types|stage.t1|null|10.0.0.11..13|write"));
 		assertTrue(rows.contains("test_db_types|t_vertica|null|null|create"));
 		assertTrue(rows.contains("test_db_types|core.t_sf|dwh|xy12345.eu-central-1/dwh|create"));
+		assertTrue(rows.contains("test_db_types|dbo.ta_ms|sales|sqlhost/sales|drop"));
+		assertTrue(rows.contains("test_bulk_tables|stage9.bulk_exa|null|exa9|drop"));
 		boolean found = false;
 		for (AnalyseProject.JobCall c : a.getJobChain()) {
 			if (c.getParentJob().equals("test_job_chain") && c.getChildJob().equals("test_child_job1")) {

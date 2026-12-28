@@ -401,6 +401,10 @@ public class TestAnalyseTables {
 			assertFalse("not created: " + t, t.getTableName().startsWith("ta_my") || t.getTableName().equals("orders_copy"));
 		}
 		assertEquals("Number created tables wrong", 13, created.size());
+		// DROP_CREATE drops the table as well, CREATE_IF_NOT_EXISTS and CREATE do not
+		List<DatabaseTable> dropped = a.getListDropTables();
+		assertContains(dropped, "sqlhost", "sales", "dbo.ta_ms");
+		assertEquals("Number dropped tables wrong", 1, dropped.size());
 	}
 
 	@Test
@@ -450,6 +454,11 @@ public class TestAnalyseTables {
 		assertContains(created, "sql9", "sales9", "etl.bulk_ms");
 		assertContains(created, "exa9", null, "stage9.bulk_exa");
 		assertEquals("Number created tables wrong", 6, created.size());
+		// dropped: DROP_CREATE and DROP_IF_EXISTS_AND_CREATE
+		List<DatabaseTable> dropped = a.getListDropTables();
+		assertContains(dropped, "mysql9", "load", "bulk_my2");
+		assertContains(dropped, "exa9", null, "stage9.bulk_exa");
+		assertEquals("Number dropped tables wrong", 2, dropped.size());
 		// Exasol IMPORT and EXPORT statements (tExasolRow): local tables in Exasol, remote tables with their location
 		assertContains(written, "exa9", null, "stage9.imp_rows");
 		assertContains(written, "pgrem", "rep", "public.rep_fact");
