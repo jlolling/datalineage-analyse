@@ -31,7 +31,7 @@ Both flows are optional. Every row of one flow is independent of the row of the 
 | JOB_NAME | The job using the table. |
 | TABLE_NAME | Table name, with the schema if known (`schema.table`). |
 | DATABASE | Database name (Oracle SID or service name, PostgreSQL database, Snowflake database …), null if not known. |
-| LOCATION | `host/database`, only the host if there is no database name (e.g. Exasol), null if neither is known. |
+| LOCATION | `host/database`, only the host if there is no database name (e.g. Exasol `exa9`), `/database` if the host is not known (e.g. Oracle with a TNS alias: `/tns_stage`), null if neither is known. |
 | IO_TYPE | `read`, `write`, `create` or `drop`. |
 
 All names are in lower case. A table written and created by the same job gets two rows. `drop` comes from DROP TABLE in SQL, from renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE, MSSQL `sp_rename`: old name `drop`, new name `create`) and from the table action drop and create (then the table also gets a `create` row).
