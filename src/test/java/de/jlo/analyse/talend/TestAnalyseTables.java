@@ -1,6 +1,7 @@
 package de.jlo.analyse.talend;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -300,8 +301,45 @@ public class TestAnalyseTables {
 		// Exasol: no database
 		assertContains(out, "10.0.0.11..13", null, "stage.t1");
 		assertContains(in, "exahost", null, "dwh.dim_x");
-		assertEquals("Number read tables wrong", 6, in.size());
-		assertEquals("Number written tables wrong", 4, out.size());
+		assertEquals("Number read tables wrong", 12, in.size());
+		assertEquals("Number written tables wrong", 8, out.size());
+	}
+
+	@Test
+	public void testAnalyseRedshiftAndSnowflake() throws Exception {
+		Project project = new Project();
+		project.readProject(projectRoot);
+		Job testJob = project.getLatestJob("test_db_types");
+		AnalyseTables a = new AnalyseTables(testJob);
+		a.analyseTables();
+		List<DatabaseTable> in = a.getListInputTables();
+		List<DatabaseTable> out = a.getListOutputTables();
+		List<DatabaseTable> created = a.getListCreateTables();
+		// Redshift: default schema public
+		assertContains(in, "rshost", "analytics", "public.sales");
+		assertContains(in, "rshost", "analytics", "mart.dim_d");
+		assertContains(out, "rs2", "dwh", "stage.load_t");
+		// Snowflake via connection, manual query (table name not used, hidden connection values ignored)
+		assertContains(in, "xy12345.eu-central-1", "dwh", "core.orders");
+		assertContains(in, "xy12345.eu-central-1", "dwh", "raw.events");
+		// Snowflake stored only in the JSON parameter PROPERTIES, no manual query (query not used)
+		assertContains(in, "acc2", "db2x", "s2.customers");
+		for (DatabaseTable t : in) {
+			assertFalse("hidden table name used: " + t, t.getTableName().contains("ignored"));
+		}
+		// Snowflake output with own connection and table action create
+		assertContains(out, "acc3", "db3", "s3.fact");
+		assertContains(created, "acc3", "db3", "s3.fact");
+		// Snowflake output without table action create
+		assertContains(out, "xy12345.eu-central-1", "dwh", "core.fact2");
+		assertFalse(created.contains(new DatabaseTable("xy12345.eu-central-1", "dwh", "core.fact2")));
+		// Snowflake row
+		assertContains(in, "xy12345.eu-central-1", "dwh", "core.stage_x");
+		assertContains(out, "xy12345.eu-central-1", "dwh", "core.agg");
+		// tCreateTable
+		assertContains(created, "xy12345.eu-central-1", "dwh", "core.t_sf");
+		assertContains(created, "acc4", "db4", "s4.t_sf2");
+		assertContains(created, "rs3", "dwh3", "public.t_rs");
 	}
 
 	@Test
@@ -326,8 +364,8 @@ public class TestAnalyseTables {
 		// PostgreSQL via CONNECTION_POSTGRE
 		assertContains(created, "pghost", "dwh", "public.t_pg");
 		// unsupported database type: table without host and database, no error
-		assertContains(created, null, null, "t_snow");
-		assertEquals("Number created tables wrong", 7, created.size());
+		assertContains(created, null, null, "t_vertica");
+		assertEquals("Number created tables wrong", 11, created.size());
 	}
 
 	@Test

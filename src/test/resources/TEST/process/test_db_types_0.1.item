@@ -138,10 +138,98 @@
   </node>
   <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
     <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_7"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="VERTICA"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION_VERTICA" value="tVerticaConnection_1"/>
+    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_VERTICA&quot;"/>
+  </node>
+  <node componentName="tRedshiftConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBConnection_7"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;rshost&quot;"/>
+    <elementParameter field="TEXT" name="PORT" value="&quot;5439&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;analytics&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+  </node>
+  <node componentName="tRedshiftInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBInput_7"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_7"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="QUERY" value="&quot;select s.id from sales s join mart.dim_d d on d.id = s.d_id&quot;"/>
+  </node>
+  <node componentName="tRedshiftOutputBulkExec" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBOutputBulkExec_1"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="CONNECTION" value="tDBConnection_7"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;rs2&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;dwh&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;stage&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;LOAD_T&quot;"/>
+  </node>
+  <node componentName="tSnowflakeConnection" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tSnowflakeConnection_1"/>
+    <elementParameter field="TEXT" name="account" value="&quot;xy12345.eu-central-1&quot;"/>
+    <elementParameter field="TEXT" name="db" value="&quot;DWH&quot;"/>
+    <elementParameter field="TEXT" name="schemaName" value="&quot;CORE&quot;"/>
+  </node>
+  <node componentName="tSnowflakeInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tSnowflakeInput_1"/>
+    <elementParameter field="TEXT" name="connection.referencedComponent" value="tSnowflakeConnection_1"/>
+    <elementParameter field="TEXT" name="connection.account" value="&quot;wrongaccount&quot;"/>
+    <elementParameter field="TEXT" name="connection.db" value="&quot;WRONGDB&quot;"/>
+    <elementParameter field="TEXT" name="manualQuery" value="true"/>
+    <elementParameter field="TEXT" name="query" value="&quot;select * from ORDERS o join RAW.EVENTS e on e.order_id = o.id&quot;"/>
+    <elementParameter field="TEXT" name="table.tableName" value="&quot;IGNORED_T&quot;"/>
+  </node>
+  <node componentName="tSnowflakeInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tSnowflakeInput_2"/>
+    <elementParameter field="TEXT" name="PROPERTIES" value="{&quot;@type&quot;: &quot;org.talend.components.snowflake.tsnowflakeinput.TSnowflakeInputProperties&quot;, &quot;connection&quot;: {&quot;account&quot;: {&quot;storedValue&quot;: &quot;\&quot;acc2\&quot;&quot;}, &quot;db&quot;: {&quot;storedValue&quot;: &quot;\&quot;DB2X\&quot;&quot;}, &quot;schemaName&quot;: {&quot;storedValue&quot;: &quot;\&quot;S2\&quot;&quot;}, &quot;referencedComponent&quot;: {&quot;componentInstanceId&quot;: {&quot;storedValue&quot;: null}}}, &quot;table&quot;: {&quot;tableName&quot;: {&quot;storedValue&quot;: &quot;\&quot;CUSTOMERS\&quot;&quot;}}, &quot;manualQuery&quot;: {&quot;storedValue&quot;: false}, &quot;query&quot;: {&quot;storedValue&quot;: &quot;\&quot;select * from IGNORED_Q\&quot;&quot;}}"/>
+  </node>
+  <node componentName="tSnowflakeOutput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tSnowflakeOutput_1"/>
+    <elementParameter field="TEXT" name="connection.referencedComponent" value=""/>
+    <elementParameter field="TEXT" name="connection.account" value="&quot;acc3&quot;"/>
+    <elementParameter field="TEXT" name="connection.db" value="&quot;DB3&quot;"/>
+    <elementParameter field="TEXT" name="connection.schemaName" value="&quot;S3&quot;"/>
+    <elementParameter field="TEXT" name="table.tableName" value="&quot;FACT&quot;"/>
+    <elementParameter field="TEXT" name="tableAction" value="CREATE_IF_NOT_EXISTS"/>
+  </node>
+  <node componentName="tSnowflakeOutput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tSnowflakeOutput_2"/>
+    <elementParameter field="TEXT" name="connection.referencedComponent" value="tSnowflakeConnection_1"/>
+    <elementParameter field="TEXT" name="table.tableName" value="&quot;FACT2&quot;"/>
+    <elementParameter field="TEXT" name="tableAction" value="NONE"/>
+  </node>
+  <node componentName="tSnowflakeRow" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tSnowflakeRow_1"/>
+    <elementParameter field="TEXT" name="connection.referencedComponent" value="tSnowflakeConnection_1"/>
+    <elementParameter field="TEXT" name="query" value="&quot;insert into AGG select * from STAGE_X&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_8"/>
     <elementParameter field="TEXT" name="DBTYPE" value="SNOWFLAKE"/>
     <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="true"/>
     <elementParameter field="TEXT" name="CONNECTION_SNOWFLAKE" value="tSnowflakeConnection_1"/>
-    <elementParameter field="TEXT" name="CONNECTION_MYSQL" value="tDBConnection_1"/>
-    <elementParameter field="TEXT" name="TABLE" value="&quot;T_SNOW&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_SF&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_9"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="REDSHIFT"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;rs3&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;dwh3&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_RS&quot;"/>
+  </node>
+  <node componentName="tCreateTable" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="100" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tCreateTable_10"/>
+    <elementParameter field="TEXT" name="DBTYPE" value="SNOWFLAKE"/>
+    <elementParameter field="TEXT" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="&quot;wronghost&quot;"/>
+    <elementParameter field="TEXT" name="ACCOUNT" value="&quot;acc4&quot;"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;DB4&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;S4&quot;"/>
+    <elementParameter field="TEXT" name="TABLE" value="&quot;T_SF2&quot;"/>
   </node>
 </talendfile:ProcessType>

@@ -18,6 +18,9 @@ public class DatabaseLocationResolver {
 	public static final String DB2 = "DB2";
 	public static final String EXASOL = "EXASOL";
 	public static final String JDBC = "JDBC";
+	public static final String REDSHIFT = "REDSHIFT";
+	/** host (account), database and schema are read from the parameters configured as HOST, DBNAME and SCHEMA */
+	public static final String SNOWFLAKE = "SNOWFLAKE";
 
 	private final ContextVarResolver contextVarResolver;
 
@@ -38,6 +41,7 @@ public class DatabaseLocationResolver {
 		case MYSQL:
 			return DatabaseLocation.withSchemaIsDatabase(getHost(c, "HOST"), getValue(c, "DBNAME"));
 		case POSTGRESQL:
+		case REDSHIFT:
 			return new DatabaseLocation(getHost(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA_DB", "public"));
 		case MSSQL:
 			return new DatabaseLocation(getHost(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA_DB", "dbo"));

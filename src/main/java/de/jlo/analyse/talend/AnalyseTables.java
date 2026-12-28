@@ -70,49 +70,103 @@ public class AnalyseTables {
 		List<Component> listComponents = job.getComponents();
 		String attrName = null;
 		for (Component c : listComponents) {
-			attrName = getProperty(c, "QUERY");
+			attrName = getActiveProperty(c, "QUERY");
 			if (attrName != null) {
-				DatabaseLocation location = getDatabaseLocation(c, false);
-				// analyse query component
 				String queryValue = c.getComponentValueByName(attrName);
-				String query = contextVarResolver.replace(queryValue);
-				query = SQLCodeUtil.replaceGlobalMapVars(query);
-				query = SQLCodeUtil.convertJavaToSqlCode(query);
-				StrictSQLParser parser = new StrictSQLParser();
-				parser.setDefaultSchema(location.getSchema());
-				parser.parseScriptFromCode(query);
-				for (String tableName : parser.getTablesRead()) {
-					addInputTable(createTable(location, tableName));
-				}
-				for (String tableName : parser.getTablesWritten()) {
-					addOutputTable(createTable(location, tableName));
-				}
-				for (String tableName : parser.getTablesCreated()) {
-					addCreateTable(createTable(location, tableName));
-				}
-			}
-			attrName = getProperty(c, "SOURCE_TABLE");
-			if (attrName != null) {
-				// analyse input component table name
-				String tableName = c.getComponentValueByName(attrName);
-				if (tableName != null && tableName.replace("\"", "").trim().isEmpty() == false) {
-					String cleanName = contextVarResolver.replace(tableName);
-					addInputTables(getDatabaseTables(getDatabaseLocation(c, false), cleanName));
+				if (queryValue != null && queryValue.replace("\"", "").trim().isEmpty() == false) {
+					DatabaseLocation location = getDatabaseLocation(c, false);
+					String query = contextVarResolver.replace(queryValue);
+					query = SQLCodeUtil.replaceGlobalMapVars(query);
+					query = SQLCodeUtil.convertJavaToSqlCode(query);
+					StrictSQLParser parser = new StrictSQLParser();
+					parser.setDefaultSchema(location.getSchema());
+					parser.parseScriptFromCode(query);
+					for (String tableName : parser.getTablesRead()) {
+						addInputTable(createTable(location, tableName));
+					}
+					for (String tableName : parser.getTablesWritten()) {
+						addOutputTable(createTable(location, tableName));
+					}
+					for (String tableName : parser.getTablesCreated()) {
+						addCreateTable(createTable(location, tableName));
+					}
 				}
 			}
-			attrName = getProperty(c, "TARGET_TABLE");
-			if (attrName != null) {
-				// analyse output component
-				String tableName = c.getComponentValueByName(attrName);
-				String cleanName = contextVarResolver.replace(tableName);
-				addOutputTables(getDatabaseTables(getDatabaseLocation(c, true), cleanName));
+			// table read by an input component
+			List<DatabaseTable> tables = getConfiguredTables(c, "SOURCE_TABLE", false);
+			if (tables != null) {
+				addInputTables(tables);
 			}
-			if (c.getComponentName().equals("tCreateTable")) {
-				String tableName = c.getComponentValueByName("TABLE");
-				String cleanName = contextVarResolver.replace(tableName);
-				addCreateTables(getDatabaseTables(getDatabaseLocation(c, true), cleanName));
+			// table written by an output component
+			tables = getConfiguredTables(c, "TARGET_TABLE", true);
+			if (tables != null) {
+				addOutputTables(tables);
+			}
+			// table created by a component (e.g. tCreateTable or an output component with table action create)
+			tables = getConfiguredTables(c, "CREATE_TABLE", true);
+			if (tables != null) {
+				addCreateTables(tables);
 			}
 		}
+	}
+	
+	/**
+	 * @return the tables of the parameter configured with the key or null if the key is not configured,
+	 * its condition is not met or the parameter is empty
+	 */
+	private List<DatabaseTable> getConfiguredTables(Component c, String key, boolean output) throws Exception {
+		String attrName = getActiveProperty(c, key);
+		if (attrName == null) {
+			return null;
+		}
+		String tableName = c.getComponentValueByName(attrName);
+		if (tableName == null || tableName.replace("\"", "").trim().isEmpty()) {
+			return null;
+		}
+		String cleanName = contextVarResolver.replace(tableName);
+		return getDatabaseTables(getDatabaseLocation(c, output), cleanName);
+	}
+	
+	/**
+	 * Like getProperty but returns null if the condition key_IF or key_IF_NOT is not met.
+	 * A condition is a parameter (true if its value is true) or parameter=value1|value2 (true if the value is one of them).
+	 * Several parameter names can be given separated by comma as everywhere (the first with a value is used).
+	 */
+	private String getActiveProperty(Component c, String key) throws Exception {
+		String attrName = getProperty(c, key);
+		if (attrName == null) {
+			return null;
+		}
+		String condition = getProperty(c, key + "_IF");
+		if (condition != null && isConditionMet(c, condition) == false) {
+			return null;
+		}
+		condition = getProperty(c, key + "_IF_NOT");
+		if (condition != null && isConditionMet(c, condition)) {
+			return null;
+		}
+		return attrName;
+	}
+	
+	private boolean isConditionMet(Component c, String condition) throws Exception {
+		String param = condition;
+		String[] expectedValues = new String[] {"true"};
+		int pos = condition.indexOf('=');
+		if (pos > 0) {
+			param = condition.substring(0, pos);
+			expectedValues = condition.substring(pos + 1).split("\\|");
+		}
+		String value = c.getComponentValueByName(param);
+		if (value == null) {
+			return false;
+		}
+		value = value.replace("\"", "").trim();
+		for (String expected : expectedValues) {
+			if (expected.trim().equalsIgnoreCase(value)) {
+				return true;
+			}
+		}
+		return false;
 	}
 	
 	private static DatabaseTable createTable(DatabaseLocation location, String tableName) {
@@ -223,6 +277,14 @@ public class AnalyseTables {
 			attr = "USE_EXISTING_CONNECTION";
 		}
 		boolean useExternalConnection = useAlwaysConnection || "true".equals(c.getComponentValueByName(attr));
+		if (useExternalConnection == false && "true".equals(getProperty(c, "USE_CONN_IF_SET"))) {
+			// components without a check box: a connection component is used as soon as it is set
+			String connAttr = getProperty(c, output ? "TARGET_CONN" : "SOURCE_CONN");
+			if (connAttr != null) {
+				String connValue = c.getComponentValueByName(connAttr);
+				useExternalConnection = connValue != null && connValue.replace("\"", "").trim().isEmpty() == false;
+			}
+		}
 		if (useExternalConnection) {
 			Component cc = getReferencedConnectionComponent(c, output);
 			if (cc == null) {
@@ -232,7 +294,10 @@ public class AnalyseTables {
 			return getDatabaseLocation(cc, output);
 		}
 		String dbType = getProperty(c, "DB_TYPE");
-		if (dbType != null) {
+		if (DatabaseLocationResolver.SNOWFLAKE.equals(dbType)) {
+			// parameter names differ between connection and other components, they are configured
+			return new DatabaseLocation(getValue(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA"));
+		} else if (dbType != null) {
 			return databaseLocationResolver.resolve(c, dbType, getProperty(c, "JDBC_URL"));
 		}
 		// DBNAME is not a field of its own here, it becomes part of the table name

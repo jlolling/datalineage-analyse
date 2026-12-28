@@ -51,7 +51,8 @@ public class JsonUtil {
 	public String getNodeValue(String jsonPath) {
 		JsonNode valueNode = getNode(jsonPath);
 		if (valueNode instanceof ValueNode) {
-			return valueNode.textValue();
+			// asText also gives booleans and numbers (textValue only texts)
+			return valueNode.asText();
 		} else if (valueNode != null) {
 			return valueNode.toString();
 		}
