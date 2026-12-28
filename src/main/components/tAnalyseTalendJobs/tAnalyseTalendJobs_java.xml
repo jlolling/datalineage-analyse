@@ -36,7 +36,7 @@
         <COLUMN NAME="DATABASE" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="255" NULLABLE="true" COMMENT="Database name in lower case (e.g. Oracle SID or service name), null if not known"/>  
         <COLUMN NAME="SCHEMA" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="255" NULLABLE="true" COMMENT="Schema in lower case, null if not known"/>  
         <COLUMN NAME="TABLE_NAME" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="512" NULLABLE="false" COMMENT="Table name in lower case without schema (a name computed at runtime as written)"/>  
-        <COLUMN NAME="LOCATION" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="512" NULLABLE="true" COMMENT="host/database, null if not known"/>  
+        <COLUMN NAME="LOCATION" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="512" NULLABLE="true" COMMENT="Host of the database (without port), Oracle without host: the TNS alias, null if not known"/>  
         <COLUMN NAME="IO_TYPE" TYPE="id_String" READONLY="true" CUSTOM="true" LENGTH="10" NULLABLE="false" COMMENT="read, write, create or drop"/> 
       </TABLE> 
     </PARAMETER>  

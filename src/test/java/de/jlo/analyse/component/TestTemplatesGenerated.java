@@ -82,8 +82,8 @@ public class TestTemplatesGenerated {
 		Map<String, Object> globalMap = new HashMap<>();
 		List<String> rows = job.run(globalMap);
 		// Oracle: SCHEMA is the instance, DATABASE null
-		assertTrue(rows.toString(), rows.contains("T|test_oracle_tables|orcl.emp|null|orahost1/orcl|read"));
-		assertTrue(rows.contains("T|test_oracle_tables|dwh.fact_sales|null|orarac/dwh|write"));
+		assertTrue(rows.toString(), rows.contains("T|test_oracle_tables|orcl.emp|null|orahost1|read"));
+		assertTrue(rows.contains("T|test_oracle_tables|dwh.fact_sales|null|orarac|write"));
 		assertTrue(rows.contains("T|test_db_types|t_vertica|null|null|create"));
 		assertTrue(rows.contains("C|test_job_chain|test_child_job1"));
 		assertTrue(rows.contains("C|test_job_chain|test_child_job2"));

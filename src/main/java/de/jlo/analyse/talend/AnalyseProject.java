@@ -103,16 +103,16 @@ public class AnalyseProject {
 		}
 
 		/**
-		 * @return host/database, the parts only if known, null if both are unknown
+		 * @return the host of the database (without port); Oracle without host (OCI): the TNS alias; null if not known
 		 */
 		public String getLocation() {
-			String host = table.getDatabaseHost();
-			String database = table.getDatabaseName();
-			if (host == null && database == null) {
-				return null;
+			if (table.getDatabaseHost() == null && table.isOracle()) {
+				// only the TNS alias is known
+				return table.getDatabaseName();
 			}
-			return (host != null ? host : "") + (database != null ? "/" + database : "");
+			return table.getDatabaseHost();
 		}
+
 
 		/**
 		 * @return read, write, create or drop
