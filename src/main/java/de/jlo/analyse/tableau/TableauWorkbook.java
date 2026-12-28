@@ -103,7 +103,7 @@ public class TableauWorkbook {
 		} catch (Throwable t) {
 			throw new Exception("Parse SQL failed. SQL: \n" + sql + "\nerror: " + t.getMessage(), t);
 		}
-		List<String> listTables = p.getTablesRead();
+		List<String> listTables = p.getAbsoluteTablesRead();
 		for (String name : listTables) {
 			DatabaseTable table = new DatabaseTable(host, name);
 			addTable(table);

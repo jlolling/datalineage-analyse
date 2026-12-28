@@ -87,6 +87,22 @@ public class SQLTable {
 		return tableName;
 	}
 
+	/**
+	 * @return database.schema.table, the parts database and schema only if known
+	 * (database.table if database and schema are the same)
+	 */
+	public String getAbsoluteName() {
+		StringBuilder sb = new StringBuilder();
+		if (databaseName != null) {
+			sb.append(databaseName).append('.');
+		}
+		if (schemaName != null) {
+			sb.append(schemaName).append('.');
+		}
+		sb.append(tableName);
+		return sb.toString();
+	}
+
 	@Override
 	public boolean equals(Object o) {
 		if (o instanceof SQLTable) {
@@ -115,19 +131,11 @@ public class SQLTable {
 	}
 
 	/**
-	 * @return database.schema.table, the parts database and schema only if known
+	 * @return the absolute name, see {@link #getAbsoluteName()}
 	 */
 	@Override
 	public String toString() {
-		StringBuilder sb = new StringBuilder();
-		if (databaseName != null) {
-			sb.append(databaseName).append('.');
-		}
-		if (schemaName != null) {
-			sb.append(schemaName).append('.');
-		}
-		sb.append(tableName);
-		return sb.toString();
+		return getAbsoluteName();
 	}
 
 }

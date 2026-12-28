@@ -148,7 +148,7 @@ public class StrictSQLParser {
 			} catch (Exception e) {
 				// the fallback of the nested parser has found the tables
 			}
-			for (String name : nested.getTablesRead()) {
+			for (String name : nested.listInputTables) {
 				addTable(listInputTables, name);
 			}
 		} else {
@@ -186,7 +186,7 @@ public class StrictSQLParser {
 			} catch (Exception e) {
 				// the fallback of the nested parser has found the tables
 			}
-			for (String name : nested.getTablesRead()) {
+			for (String name : nested.listInputTables) {
 				addTable(listInputTables, name);
 			}
 			return true;
@@ -249,7 +249,7 @@ public class StrictSQLParser {
 			} catch (Exception e) {
 				// the fallback of the nested parser has found the tables
 			}
-			for (String name : nested.getTablesRead()) {
+			for (String name : nested.listInputTables) {
 				addTable(listInputTables, name);
 			}
 		}
@@ -291,7 +291,7 @@ public class StrictSQLParser {
 			} catch (Exception e) {
 				// the fallback of the nested parser has found the tables
 			}
-			for (String name : nested.getTablesRead()) {
+			for (String name : nested.listInputTables) {
 				addTable(listInputTables, name);
 			}
 		}
@@ -716,7 +716,7 @@ public class StrictSQLParser {
 		} catch (Exception e) {
 			// the fallback of the nested parser has found the tables
 		}
-		for (String name : source.getTablesRead()) {
+		for (String name : source.listInputTables) {
 			addTable(listInputTables, name);
 		}
 		Matcher t = MULTI_INSERT_TARGET_PATTERN.matcher(code);
@@ -825,7 +825,7 @@ public class StrictSQLParser {
 			} catch (Exception e) {
 				error = e;
 			}
-			for (String name : local.getTablesRead()) {
+			for (String name : local.listInputTables) {
 				addTable(listInputTables, name);
 			}
 		}
@@ -844,13 +844,13 @@ public class StrictSQLParser {
 				} catch (Exception e) {
 					error = e;
 				}
-				for (String name : remote.getTablesRead()) {
+				for (String name : remote.listInputTables) {
 					addRemoteTable(listRemoteTablesRead, p, name);
 				}
-				for (String name : remote.getTablesWritten()) {
+				for (String name : remote.listOutputTables) {
 					addRemoteTable(listRemoteTablesWritten, p, name);
 				}
-				for (String name : remote.getTablesCreated()) {
+				for (String name : remote.listCreateTables) {
 					addRemoteTable(listRemoteTablesCreated, p, name);
 				}
 			}
@@ -979,49 +979,69 @@ public class StrictSQLParser {
 		}
 	}
 	
-	public List<String> getTablesRead() {
-		return listInputTables;
-	}
-	
-	public List<String> getTablesWritten() {
-		return listOutputTables;
-	}
-	
-	public List<String> getTablesCreated() {
-		return listCreateTables;
-	}
-
-	/** @return tables dropped (DROP TABLE), temporary tables of the script are not listed */
-	public List<String> getTablesDropped() {
-		return listDropTables;
-	}
-
 	/**
 	 * @return tables read, the names split into database, schema and table (see {@link SQLTable#parse(String, boolean, String)})
 	 */
-	public List<SQLTable> getSQLTablesRead() {
+	public List<SQLTable> getTablesRead() {
 		return toSQLTables(listInputTables);
 	}
 
 	/**
 	 * @return tables written, the names split into database, schema and table
 	 */
-	public List<SQLTable> getSQLTablesWritten() {
+	public List<SQLTable> getTablesWritten() {
 		return toSQLTables(listOutputTables);
 	}
 
 	/**
 	 * @return tables created, the names split into database, schema and table
 	 */
-	public List<SQLTable> getSQLTablesCreated() {
+	public List<SQLTable> getTablesCreated() {
 		return toSQLTables(listCreateTables);
 	}
 
 	/**
-	 * @return tables dropped, the names split into database, schema and table
+	 * @return tables dropped (DROP TABLE, old name of a rename), temporary tables of the script are not listed,
+	 * the names split into database, schema and table
 	 */
-	public List<SQLTable> getSQLTablesDropped() {
+	public List<SQLTable> getTablesDropped() {
 		return toSQLTables(listDropTables);
+	}
+
+	/**
+	 * @return tables read as database.schema.table, the parts database and schema only if known
+	 */
+	public List<String> getAbsoluteTablesRead() {
+		return toAbsoluteNames(getTablesRead());
+	}
+
+	/**
+	 * @return tables written as database.schema.table, the parts database and schema only if known
+	 */
+	public List<String> getAbsoluteTablesWritten() {
+		return toAbsoluteNames(getTablesWritten());
+	}
+
+	/**
+	 * @return tables created as database.schema.table, the parts database and schema only if known
+	 */
+	public List<String> getAbsoluteTablesCreated() {
+		return toAbsoluteNames(getTablesCreated());
+	}
+
+	/**
+	 * @return tables dropped as database.schema.table, the parts database and schema only if known
+	 */
+	public List<String> getAbsoluteTablesDropped() {
+		return toAbsoluteNames(getTablesDropped());
+	}
+
+	private static List<String> toAbsoluteNames(List<SQLTable> tables) {
+		List<String> list = new ArrayList<>();
+		for (SQLTable t : tables) {
+			list.add(t.getAbsoluteName());
+		}
+		return list;
 	}
 
 	private List<SQLTable> toSQLTables(List<String> names) {
@@ -1065,7 +1085,7 @@ public class StrictSQLParser {
 	}
 
 	/**
-	 * @param defaultDatabase the database of the tables written without database (e.g. of the connection), used by the getSQLTables... methods
+	 * @param defaultDatabase the database of the tables written without database (e.g. of the connection), used by the getTables... methods
 	 */
 	public void setDefaultDatabase(String defaultDatabase) {
 		if (defaultDatabase != null && defaultDatabase.trim().isEmpty() == false) {
@@ -1081,7 +1101,7 @@ public class StrictSQLParser {
 
 	/**
 	 * @param schemaIsDatabase true for databases where database and schema are the same (MySQL, MariaDB):
-	 * the getSQLTables... methods take database.table instead of schema.table
+	 * the getTables... methods take database.table instead of schema.table
 	 */
 	public void setSchemaIsDatabase(boolean schemaIsDatabase) {
 		this.schemaIsDatabase = schemaIsDatabase;
