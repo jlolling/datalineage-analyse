@@ -70,6 +70,9 @@ public class StrictSQLParser {
 	private static final Pattern MSSQL_DEFAULT_VALUES = Pattern.compile("\\binsert\\s+default\\s+values\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern MSSQL_OUTPUT = Pattern.compile("(?<![.\\w\\[\\]\"])output\\s+(?![=,)])(.*)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern MSSQL_OUTPUT_INTO = Pattern.compile("\\binto\\s+([^\\s(;]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern DB2_MERGE_ELSE_IGNORE = Pattern.compile("\\belse\\s+ignore\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern DB2_MERGE_SIGNAL = Pattern.compile("(\\bthen\\s+)signal\\s+sqlstate\\s+(?:value\\s+)?'[^']*'(?:\\s+set\\s+message_text\\s*=\\s*(?:'(?:[^']|'')*'|[^\\s;]+))?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern DB2_MERGE_USING_TABLE = Pattern.compile("\\busing\\s+table\\s*\\(", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PG_MERGE_NOT_MATCHED_DO_NOTHING = Pattern.compile("(\\bnot\\s+matched\\b(?:(?!\\bwhen\\b).)*?\\bthen\\s+)do\\s+nothing\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern PG_MERGE_DO_NOTHING = Pattern.compile("\\bthen\\s+do\\s+nothing\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PG_MERGE_ONLY = Pattern.compile("\\binto\\s+only\\s+", Pattern.CASE_INSENSITIVE);
@@ -594,7 +597,9 @@ public class StrictSQLParser {
 	}
 
 	/**
-	 * MERGE parts of T-SQL and PostgreSQL JSqlParser does not know, replaced because only the tables matter.
+	 * MERGE parts of T-SQL, PostgreSQL and DB2 JSqlParser does not know, replaced because only the tables matter.
+	 * DB2: ELSE IGNORE is removed, THEN SIGNAL SQLSTATE ... becomes THEN DO NOTHING (see PostgreSQL),
+	 * USING TABLE (select) becomes USING (select): JSqlParser takes it as table function and loses its tables.
 	 * PostgreSQL: THEN DO NOTHING becomes THEN DELETE (WHEN MATCHED) or an INSERT without table (WHEN NOT MATCHED), INTO ONLY t becomes INTO t,
 	 * OVERRIDING SYSTEM|USER VALUE and RETURNING ... are removed.
 	 * T-SQL:
@@ -614,6 +619,9 @@ public class StrictSQLParser {
 		result = MSSQL_NOT_MATCHED_BY_SOURCE.matcher(result).replaceAll("MATCHED");
 		result = MSSQL_DEFAULT_VALUES.matcher(result).replaceAll("INSERT (default_values) VALUES (NULL)");
 		result = MSSQL_OPTION.matcher(result).replaceAll("");
+		result = DB2_MERGE_ELSE_IGNORE.matcher(result).replaceAll("");
+		result = DB2_MERGE_SIGNAL.matcher(result).replaceAll("$1DO NOTHING");
+		result = DB2_MERGE_USING_TABLE.matcher(result).replaceAll("USING (");
 		result = PG_MERGE_NOT_MATCHED_DO_NOTHING.matcher(result).replaceAll("$1INSERT (do_nothing) VALUES (NULL)");
 		result = PG_MERGE_DO_NOTHING.matcher(result).replaceAll("THEN DELETE");
 		result = PG_MERGE_ONLY.matcher(result).replaceAll("INTO ");

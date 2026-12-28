@@ -1763,4 +1763,24 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testDb2Merge() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("inst1");
+		p.parseScriptFromCode("MERGE INTO dwh.orders AS t USING (SELECT id, amount FROM stage.orders) AS s ON t.id = s.id\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.amount = s.amount WHEN NOT MATCHED THEN INSERT (id, amount) VALUES (s.id, s.amount);\n"
+				+ "MERGE INTO dwh.customers t USING stage.cust s ON t.id = s.id\n"
+				+ "  WHEN MATCHED AND s.deleted = 1 THEN DELETE WHEN MATCHED THEN UPDATE SET (name, region) = (s.name, s.region)\n"
+				+ "  WHEN NOT MATCHED AND s.deleted = 0 THEN INSERT VALUES (s.id, s.name, s.region) ELSE IGNORE;\n"
+				+ "MERGE INTO t3 USING (VALUES (1, 'a'), (2, 'b')) AS s (id, x) ON t3.id = s.id WHEN NOT MATCHED THEN INSERT (id, x) VALUES (s.id, s.x);\n"
+				+ "MERGE INTO t4 USING s4 ON t4.id = s4.id WHEN MATCHED AND s4.a < 0 THEN SIGNAL SQLSTATE '70001' SET MESSAGE_TEXT = 'negative'\n"
+				+ "  WHEN MATCHED THEN UPDATE SET a = s4.a WHEN NOT MATCHED AND s4.a < 0 THEN SIGNAL SQLSTATE '70002';\n"
+				+ "MERGE INTO t5 USING TABLE (SELECT o.id FROM stage.o5 o JOIN stage.i5 i ON i.oid = o.id) s ON t5.id = s.id WHEN MATCHED THEN DELETE;\n"
+				+ "MERGE INTO t6 USING s6 ON t6.id = s6.id WHEN MATCHED THEN UPDATE SET a = s6.a, ts = CURRENT TIMESTAMP");
+		assertEquals("[dwh.orders, dwh.customers, inst1.t3, inst1.t4, inst1.t5, inst1.t6]", p.getTablesWritten().toString());
+		// USING TABLE (select): the tables of the query are read
+		assertEquals("[stage.orders, stage.cust, inst1.s4, stage.o5, stage.i5, inst1.s6]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }
