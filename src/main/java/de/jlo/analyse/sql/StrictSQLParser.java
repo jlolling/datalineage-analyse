@@ -55,6 +55,7 @@ public class StrictSQLParser {
 	private static final Pattern SNOWFLAKE_QUALIFIED_POSITION = Pattern.compile("\\.\\$(\\d+)");
 	private static final Pattern COPY_INTO_PATTERN = Pattern.compile("^copy\\s+into\\s+('[^']*'|@[^\\s(]+|[^\\s(]+)\\s*(?:\\([^)]*\\))?\\s*from\\s+", Pattern.CASE_INSENSITIVE);
 	private static final Pattern COPY_VALIDATION_MODE = Pattern.compile("\\bvalidation_mode\\s*=", Pattern.CASE_INSENSITIVE);
+	private static final Pattern UNLOAD_PATTERN = Pattern.compile("^unload\\s*\\(\\s*'", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -134,6 +135,48 @@ public class StrictSQLParser {
 			}
 		} else if (COPY_VALIDATION_MODE.matcher(code).find() == false) {
 			addTable(listOutputTables, getFullQualifiedName(target));
+		}
+		return true;
+	}
+
+	/**
+	 * Redshift UNLOAD ('select ...') TO 's3://...' ...: the tables of the query are read, the target is a file.
+	 * Quotes inside the query are doubled ('') or escaped (\\').
+	 * @return true if the statement is an UNLOAD
+	 */
+	private boolean analyseUnload(String sql) {
+		String code = SimpleSQLParser.removeAllComments(sql).trim();
+		Matcher m = UNLOAD_PATTERN.matcher(code);
+		if (m.find() == false) {
+			return false;
+		}
+		StringBuilder query = new StringBuilder();
+		for (int i = m.end(); i < code.length(); i++) {
+			char c = code.charAt(i);
+			if (c == '\\' && i + 1 < code.length() && code.charAt(i + 1) == '\'') {
+				query.append('\'');
+				i++;
+			} else if (c == '\'') {
+				if (i + 1 < code.length() && code.charAt(i + 1) == '\'') {
+					query.append('\'');
+					i++;
+				} else {
+					break;
+				}
+			} else {
+				query.append(c);
+			}
+		}
+		if (query.toString().trim().isEmpty() == false) {
+			StrictSQLParser nested = createNestedParser(defaultSchema);
+			try {
+				nested.parseStatementFromCode(query.toString());
+			} catch (Exception e) {
+				// the fallback of the nested parser has found the tables
+			}
+			for (String name : nested.getTablesRead()) {
+				addTable(listInputTables, name);
+			}
 		}
 		return true;
 	}
@@ -328,7 +371,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			return;
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql)) {
 			return;
 		}
 		if (CTAS_DATA_CLAUSE.matcher(sql).find()) {
@@ -544,7 +587,7 @@ public class StrictSQLParser {
 		if (sql == null || sql.trim().isEmpty()) {
 			throw new IllegalArgumentException("SQL statement code cannot be null or empty");
 		}
-		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql)) {
+		if (analyseSpRename(sql) || analyseCreateTableLike(sql) || analyseCopyInto(sql) || analyseUnload(sql)) {
 			parsedSQLCode = sql;
 			return;
 		}

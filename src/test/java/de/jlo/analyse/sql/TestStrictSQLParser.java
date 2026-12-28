@@ -1633,4 +1633,17 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testUnloadRedshift() throws Exception {
+		StrictSQLParser p = parse("UNLOAD ('select * from sales.orders') TO 's3://bucket/orders_' IAM_ROLE 'arn:aws:iam::123:role/r' FORMAT AS PARQUET;\n"
+				+ "unload ('select o.id, c.name from orders o join crm.customers c on c.id = o.cid where o.status = ''open''') to 's3://b/x/' iam_role default csv header parallel off allowoverwrite;\n"
+				+ "UNLOAD ('WITH x AS (SELECT * FROM stage.events) SELECT * FROM x') TO 's3://b/e/' CREDENTIALS 'aws_access_key_id=a;aws_secret_access_key=b' DELIMITER '|' GZIP;\n"
+				+ "UNLOAD ('select * from t1 where a = \\'x\\'') TO 's3://b/t1/' IAM_ROLE 'r';\n"
+				+ "-- export\nUNLOAD('select a from public.t2') TO 's3://b/t2/' IAM_ROLE 'r' PARTITION BY (a) MANIFEST");
+		// the tables of the queries are read, the target is a file
+		assertEquals("[sales.orders, dflt.orders, crm.customers, stage.events, dflt.t1, public.t2]", p.getTablesRead().toString());
+		assertTrue(p.getTablesWritten().isEmpty());
+		assertNull(p.getParserErrorLog());
+	}
+
 }
