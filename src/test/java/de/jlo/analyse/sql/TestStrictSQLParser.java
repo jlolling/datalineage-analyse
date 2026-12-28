@@ -1591,4 +1591,29 @@ public class TestStrictSQLParser {
 		assertTrue(p.getTablesRead().isEmpty());
 	}
 
+	@Test
+	public void testSnowflakeJsonPathsAndStages() throws Exception {
+		StrictSQLParser p = parse("select v:customer.name::string as n, v:\"Order Id\"::number, v:items[0].sku from raw.events e where v:type = 'order' and e.ts > '2024-01-01 10:30:00';\n"
+				+ "insert into core.orders select s.$1:id::number, s.$2 from @stage.loads/orders/ (file_format => 'csv_fmt', pattern => '.*[.]csv') s;\n"
+				+ "select f.value:id::number from raw.docs d, lateral flatten(input => d.v:items) f;\n"
+				+ "select a.id from t1 a join @~/x.csv b on a.id = b.$1;\n"
+				+ "select * from @%t2;\n"
+				+ "MERGE INTO t9 USING (SELECT $1 id, $2 a FROM @my_stage/f.csv) s ON t9.id = s.id WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s.id, s.a);\n"
+				+ "MERGE INTO t10 USING s11 ON t10.id = s11.id WHEN MATCHED THEN UPDATE SET t10.v = PARSE_JSON(s11.j):name::string;\n"
+				+ "create table core.t5 as select v:a::string a from raw.s5");
+		// stages are files, no tables
+		assertEquals("[raw.events, raw.docs, dflt.t1, dflt.s11, raw.s5]", p.getTablesRead().toString());
+		assertEquals("[core.orders, dflt.t9, dflt.t10, core.t5]", p.getTablesWritten().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testNormalizeSnowflakeSyntax() {
+		// strings, bind variables, casts and assignments stay unchanged
+		assertEquals("select '12:30', a::int, x from t where b = :v and c := 1",
+				StrictSQLParser.normalizeSnowflakeSyntax("select '12:30', a::int, x from t where b = :v and c := 1"));
+		assertEquals("select v::string, s.c1 from dual s",
+				StrictSQLParser.normalizeSnowflakeSyntax("select v:a.\"B c\"[2].d::string, s.$1:x from @st/p (file_format => 'f') s"));
+	}
+
 }

@@ -49,6 +49,10 @@ public class StrictSQLParser {
 	private static final Pattern MERGE_UPDATE_ALL_BY_NAME = Pattern.compile("\\bupdate\\s+all\\s+by\\s+name\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern MERGE_INSERT_ALL_BY_NAME = Pattern.compile("\\binsert\\s+all\\s+by\\s+name\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern MERGE_USING_TABLE = Pattern.compile("\\busing\\s+([^\\s(;]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SNOWFLAKE_STAGE = Pattern.compile("(?i)\\b(from|join|using)(\\s+)@[^\\s,;()]+");
+	private static final Pattern SNOWFLAKE_STAGE_OPTIONS = Pattern.compile("(?i)(\\b(?:from|join|using)\\s+dual)\\s*\\(\\s*(?:file_format|pattern)\\s*=>[^)]*\\)");
+	private static final Pattern SNOWFLAKE_JSON_PATH = Pattern.compile("(?<=[\\w)\\]\"])(?<!:):(?![:=])(?:\"[^\"]*\"|[A-Za-z_]\\w*)(?:\\.(?:\"[^\"]*\"|[A-Za-z_]\\w*)|\\[\\d+\\])*");
+	private static final Pattern SNOWFLAKE_QUALIFIED_POSITION = Pattern.compile("\\.\\$(\\d+)");
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -262,13 +266,14 @@ public class StrictSQLParser {
 		}
 		sql = normalizeInsertOverwrite(sql);
 		sql = removeOnConflict(sql);
+		sql = normalizeSnowflakeSyntax(sql);
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
 		if (SimpleSQLParser.removeAllComments(sql).trim().toLowerCase().startsWith("merge")) {
-			// MERGE ... USING source: a table, not a query or a Snowflake stage (@stage)
+			// MERGE ... USING source: a table, not a query or a Snowflake stage (@stage, already replaced by dual)
 			Matcher using = MERGE_USING_TABLE.matcher(sql);
-			if (using.find() && using.group(1).startsWith("@") == false) {
+			if (using.find() && using.group(1).startsWith("@") == false && using.group(1).equalsIgnoreCase("dual") == false) {
 				addTable(listInputTables, getFullQualifiedName(using.group(1)));
 			}
 		}
@@ -350,6 +355,53 @@ public class StrictSQLParser {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
 		return sql.substring(0, m.start());
+	}
+
+	/**
+	 * Snowflake syntax JSqlParser does not know, removed because only the tables matter:
+	 * <ul>
+	 * <li>stages (FROM @stage/path (FILE_FORMAT => ..., PATTERN => ...), also in JOIN and USING) become dual,
+	 * which is no table: a stage is a file</li>
+	 * <li>JSON paths (col:name, col:"Name".items[0].id, $1:name) are removed, casts (::) are kept</li>
+	 * <li>t.$1 becomes t.c1</li>
+	 * </ul>
+	 * String literals stay unchanged.
+	 */
+	static String normalizeSnowflakeSyntax(String sql) {
+		if (sql.indexOf('@') == -1 && sql.indexOf(':') == -1 && sql.indexOf('$') == -1) {
+			return sql;
+		}
+		String result = SNOWFLAKE_STAGE.matcher(sql).replaceAll("$1$2dual");
+		result = SNOWFLAKE_STAGE_OPTIONS.matcher(result).replaceAll("$1");
+		StringBuilder sb = new StringBuilder();
+		int start = 0;
+		boolean inString = false;
+		for (int i = 0; i < result.length(); i++) {
+			if (result.charAt(i) == '\'') {
+				if (inString == false) {
+					sb.append(replaceSnowflakeCode(result.substring(start, i)));
+					start = i;
+					inString = true;
+				} else if (i + 1 < result.length() && result.charAt(i + 1) == '\'') {
+					i++; // escaped quote
+				} else {
+					sb.append(result, start, i + 1);
+					start = i + 1;
+					inString = false;
+				}
+			}
+		}
+		if (inString) {
+			sb.append(result.substring(start));
+		} else {
+			sb.append(replaceSnowflakeCode(result.substring(start)));
+		}
+		return sb.toString();
+	}
+
+	private static String replaceSnowflakeCode(String code) {
+		String result = SNOWFLAKE_JSON_PATH.matcher(code).replaceAll("");
+		return SNOWFLAKE_QUALIFIED_POSITION.matcher(result).replaceAll(".c$1");
 	}
 
 	/**
@@ -438,6 +490,7 @@ public class StrictSQLParser {
 		sql = normalizeInsertOverwrite(sql);
 		sql = removeOnConflict(sql);
 		sql = normalizeSnowflakeMerge(sql);
+		sql = normalizeSnowflakeSyntax(sql);
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(
