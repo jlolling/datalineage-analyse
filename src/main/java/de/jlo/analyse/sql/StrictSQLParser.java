@@ -46,6 +46,9 @@ public class StrictSQLParser {
 	private static final Pattern MULTI_INSERT_PATTERN = Pattern.compile("^from\\s+(.+?)\\s+insert\\s+(?:overwrite|into)\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern MULTI_INSERT_TARGET_PATTERN = Pattern.compile("\\binsert\\s+(?:overwrite\\s+(?:into\\s+)?|into\\s+)(?:table\\s+)?([^\\s(]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern ON_CONFLICT_PATTERN = Pattern.compile("\\bon\\s+conflict\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MERGE_UPDATE_ALL_BY_NAME = Pattern.compile("\\bupdate\\s+all\\s+by\\s+name\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MERGE_INSERT_ALL_BY_NAME = Pattern.compile("\\binsert\\s+all\\s+by\\s+name\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MERGE_USING_TABLE = Pattern.compile("\\busing\\s+([^\\s(;]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -262,6 +265,13 @@ public class StrictSQLParser {
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
+		if (SimpleSQLParser.removeAllComments(sql).trim().toLowerCase().startsWith("merge")) {
+			// MERGE ... USING source: a table, not a query or a Snowflake stage (@stage)
+			Matcher using = MERGE_USING_TABLE.matcher(sql);
+			if (using.find() && using.group(1).startsWith("@") == false) {
+				addTable(listInputTables, getFullQualifiedName(using.group(1)));
+			}
+		}
 		String code = SimpleSQLParser.removeAllComments(sql).trim().toLowerCase();
 		if (code.startsWith("insert") || code.startsWith("update") || code.startsWith("merge")
 				|| code.startsWith("replace") || code.startsWith("upsert")) {
@@ -343,6 +353,18 @@ public class StrictSQLParser {
 	}
 
 	/**
+	 * Snowflake MERGE: WHEN MATCHED THEN UPDATE ALL BY NAME and WHEN NOT MATCHED THEN INSERT ALL BY NAME
+	 * are not known by JSqlParser. They are replaced by operations without tables (only the tables matter here).
+	 */
+	static String normalizeSnowflakeMerge(String sql) {
+		if (SimpleSQLParser.removeAllComments(sql).trim().toLowerCase().startsWith("merge") == false) {
+			return sql;
+		}
+		String result = MERGE_UPDATE_ALL_BY_NAME.matcher(sql).replaceAll("DELETE");
+		return MERGE_INSERT_ALL_BY_NAME.matcher(result).replaceAll("INSERT (all_by_name) VALUES (NULL)");
+	}
+
+	/**
 	 * Hive multi insert: FROM source INSERT OVERWRITE TABLE t1 SELECT ... INSERT INTO TABLE t2 SELECT ...
 	 * The targets are written, the tables of the FROM clause are read.
 	 * @return true if the statement is a multi insert
@@ -415,6 +437,7 @@ public class StrictSQLParser {
 		}
 		sql = normalizeInsertOverwrite(sql);
 		sql = removeOnConflict(sql);
+		sql = normalizeSnowflakeMerge(sql);
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(

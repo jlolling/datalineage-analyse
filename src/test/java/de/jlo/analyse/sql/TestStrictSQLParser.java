@@ -1561,4 +1561,34 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testMergeSnowflake() throws Exception {
+		StrictSQLParser p = parse("MERGE INTO t1 USING s1 ON t1.id = s1.id WHEN MATCHED THEN UPDATE SET t1.a = s1.a WHEN NOT MATCHED THEN INSERT (id, a) VALUES (s1.id, s1.a);\n"
+				+ "merge into dwh.core.t2 as tgt using (select id, a from stage.s2 join stage.s3 on s2.id = s3.id) as src on tgt.id = src.id when matched then update set tgt.a = src.a;\n"
+				+ "MERGE INTO t3 tgt USING s4 src ON tgt.id = src.id WHEN MATCHED AND src.del = 1 THEN DELETE WHEN MATCHED THEN UPDATE SET a = src.a WHEN NOT MATCHED AND src.del = 0 THEN INSERT VALUES (src.id, src.a);\n"
+				+ "MERGE INTO t5 USING s6 ON t5.id = s6.id WHEN MATCHED THEN UPDATE ALL BY NAME WHEN NOT MATCHED THEN INSERT ALL BY NAME;\n"
+				+ "MERGE INTO t6 USING (WITH c AS (SELECT * FROM s7) SELECT * FROM c) s ON t6.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a;\n"
+				+ "MERGE INTO t7 USING s8 ON t7.id = s8.id WHEN MATCHED THEN UPDATE SET a = (SELECT max(b) FROM s9 WHERE s9.id = s8.id);\n"
+				+ "MERGE INTO t8 USING s10 ON t8.id = s10.id AND t8.dt = '2024-01-01'::date WHEN MATCHED THEN UPDATE SET a = s10.a");
+		assertEquals("[dflt.t1, dwh.core.t2, dflt.t3, dflt.t5, dflt.t6, dflt.t7, dflt.t8]", p.getTablesWritten().toString());
+		// subqueries in the WHEN clauses are read too
+		assertEquals("[dflt.s1, stage.s2, stage.s3, dflt.s4, dflt.s6, dflt.s7, dflt.s8, dflt.s9, dflt.s10]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
+	@Test
+	public void testMergeFallback() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dflt");
+		// JSON path of Snowflake: JSqlParser fails, the fallback finds target and source
+		p.parseStatementFromCodeSimple("MERGE INTO t10 USING s11 ON t10.id = s11.id WHEN MATCHED THEN UPDATE SET t10.v = PARSE_JSON(s11.j):name::string");
+		assertEquals("[dflt.t10]", p.getTablesWritten().toString());
+		assertEquals("[dflt.s11]", p.getTablesRead().toString());
+		p.reset();
+		// a stage is a file, no table
+		p.parseStatementFromCodeSimple("MERGE INTO t9 USING @my_stage s ON t9.id = s.id WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)");
+		assertEquals("[dflt.t9]", p.getTablesWritten().toString());
+		assertTrue(p.getTablesRead().isEmpty());
+	}
+
 }

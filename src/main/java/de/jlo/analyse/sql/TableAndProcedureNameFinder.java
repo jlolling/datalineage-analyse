@@ -6,6 +6,12 @@ import java.util.List;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.statement.update.UpdateSet;
+import net.sf.jsqlparser.statement.merge.MergeUpdate;
+import net.sf.jsqlparser.statement.merge.MergeOperation;
+import net.sf.jsqlparser.statement.merge.MergeInsert;
+import net.sf.jsqlparser.statement.merge.MergeDelete;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.view.CreateView;
@@ -186,6 +192,36 @@ public class TableAndProcedureNameFinder extends TablesNamesFinder {
 		} else if (source != null) {
 			// a query: its tables are read
 			source.accept((FromItemVisitor) this);
+		}
+		// subqueries in the ON condition and the WHEN clauses are read
+		visitExpression(stat.getOnCondition());
+		if (stat.getOperations() != null) {
+			for (MergeOperation op : stat.getOperations()) {
+				if (op instanceof MergeUpdate) {
+					MergeUpdate u = (MergeUpdate) op;
+					visitExpression(u.getAndPredicate());
+					if (u.getUpdateSets() != null) {
+						for (UpdateSet set : u.getUpdateSets()) {
+							visitExpression(set.getValues());
+						}
+					}
+					visitExpression(u.getWhereCondition());
+					visitExpression(u.getDeleteWhereCondition());
+				} else if (op instanceof MergeInsert) {
+					MergeInsert i = (MergeInsert) op;
+					visitExpression(i.getAndPredicate());
+					visitExpression(i.getValues());
+					visitExpression(i.getWhereCondition());
+				} else if (op instanceof MergeDelete) {
+					visitExpression(((MergeDelete) op).getAndPredicate());
+				}
+			}
+		}
+	}
+
+	private void visitExpression(Expression e) {
+		if (e != null) {
+			e.accept(this);
 		}
 	}
 
