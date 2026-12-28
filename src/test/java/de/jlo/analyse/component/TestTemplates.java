@@ -23,7 +23,7 @@ import de.jlo.talendcomp.javajet.JetTemplateException;
 public class TestTemplates {
 
 	private static Map<String, JetComponent> components;
-	private static int expectedCountComponents = 1;
+	private static int expectedCountComponents = 2;
 
 	@BeforeClass
 	public static void loadComponents() {

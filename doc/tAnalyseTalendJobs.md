@@ -29,12 +29,13 @@ Both flows are optional. Every row of one flow is independent of the row of the 
 | Column | Description |
 |---|---|
 | JOB_NAME | The job using the table. |
-| TABLE_NAME | Table name, with the schema if known (`schema.table`). |
-| DATABASE | Database name (Oracle SID or service name, PostgreSQL database, Snowflake database …), null if not known. |
-| LOCATION | `host/database`, only the host if there is no database name (e.g. Exasol `exa9`), `/database` if the host is not known (e.g. Oracle with a TNS alias: `/tns_stage`), null if neither is known. |
+| DATABASE | Database name (PostgreSQL database, MS SQL Server database, Snowflake database, MySQL database …), null if not known. Always null for Oracle. |
+| SCHEMA | Schema, null if not known (always null for MySQL and MariaDB, where the database is the schema). Oracle: the instance (SID, service name or TNS alias); the Oracle schema of the table is not delivered. |
+| TABLE_NAME | Table name without schema. A table name computed at runtime (e.g. `((String)globalMap.get("name"))`) is delivered as written, without SCHEMA. |
+| LOCATION | Host of the database (without port, e.g. `orahost1`, Exasol `exa9`). Oracle with only a TNS alias (OCI): the TNS alias. Null if not known. The database is not part of it, it is in DATABASE (Oracle: the instance in SCHEMA). |
 | IO_TYPE | `read`, `write`, `create` or `drop`. |
 
-All names are in lower case. A table written and created by the same job gets two rows. `drop` comes from DROP TABLE in SQL, from renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE, MSSQL `sp_rename`: old name `drop`, new name `create`) and from the table action drop and create (then the table also gets a `create` row).
+All names are in lower case. A table written and created by the same job gets two rows. For components without known database type (generic tDB components, SAP, tSQLScriptParser) the first part of a qualified name is delivered as SCHEMA, also if it is the database. `drop` comes from DROP TABLE in SQL, from renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE, MSSQL `sp_rename`: old name `drop`, new name `create`) and from the table action drop and create (then the table also gets a `create` row).
 Which components are analysed and how host, database and schema are found is described in the [README](../README.md#host-database-and-schema).
 
 ### JOB_CHAIN

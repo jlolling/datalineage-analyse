@@ -41,35 +41,78 @@ public class AnalyseProject {
 		private final DatabaseTable table;
 		private final String ioType;
 
+		private final String database;
+		private final String schema;
+		private final String tableName;
+
 		public TableUsage(String jobName, DatabaseTable table, String ioType) {
 			this.jobName = jobName;
 			this.table = table;
 			this.ioType = ioType;
+			String name = table.getTableName();
+			int lastDot = name.lastIndexOf('.');
+			String tableSchema = null;
+			if (AnalyseTables.isJavaExpression(name) || lastDot <= 0 || lastDot == name.length() - 1) {
+				// a name computed at runtime is not split
+				this.tableName = name;
+			} else {
+				tableSchema = name.substring(0, lastDot);
+				this.tableName = name.substring(lastDot + 1);
+			}
+			if (table.isOracle()) {
+				// Oracle: the instance (SID, service name, TNS alias) is delivered as schema, the Oracle schema is left out
+				this.database = null;
+				this.schema = table.getDatabaseName();
+			} else {
+				this.database = table.getDatabaseName();
+				this.schema = tableSchema;
+			}
 		}
 
 		public String getJobName() {
 			return jobName;
 		}
 
+		/**
+		 * @return the table name without schema (a name computed at runtime as written)
+		 */
 		public String getTableName() {
-			return table.getTableName();
-		}
-
-		public String getDatabase() {
-			return table.getDatabaseName();
+			return tableName;
 		}
 
 		/**
-		 * @return host/database, the parts only if known, null if both are unknown
+		 * @return the schema, null if not known (MySQL/MariaDB: always null, the database is in getDatabase();
+		 * Oracle: the instance, SID, service name or TNS alias)
+		 */
+		public String getSchema() {
+			return schema;
+		}
+
+		/**
+		 * @return schema.table, the schema only if known
+		 */
+		public String getQualifiedTableName() {
+			return table.getTableName();
+		}
+
+		/**
+		 * @return the database, null if not known (always null for Oracle, the instance is the schema)
+		 */
+		public String getDatabase() {
+			return database;
+		}
+
+		/**
+		 * @return the host of the database (without port); Oracle without host (OCI): the TNS alias; null if not known
 		 */
 		public String getLocation() {
-			String host = table.getDatabaseHost();
-			String database = table.getDatabaseName();
-			if (host == null && database == null) {
-				return null;
+			if (table.getDatabaseHost() == null && table.isOracle()) {
+				// only the TNS alias is known
+				return table.getDatabaseName();
 			}
-			return (host != null ? host : "") + (database != null ? "/" + database : "");
+			return table.getDatabaseHost();
 		}
+
 
 		/**
 		 * @return read, write, create or drop

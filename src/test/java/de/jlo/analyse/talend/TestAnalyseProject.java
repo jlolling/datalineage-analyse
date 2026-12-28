@@ -18,7 +18,7 @@ public class TestAnalyseProject {
 	private static List<String> tableRows(AnalyseProject a) {
 		List<String> rows = new ArrayList<>();
 		for (AnalyseProject.TableUsage t : a.getTables()) {
-			rows.add(t.getJobName() + "|" + t.getTableName() + "|" + t.getDatabase() + "|" + t.getLocation() + "|" + t.getIoType());
+			rows.add(t.getJobName() + "|" + t.getQualifiedTableName() + "|" + t.getDatabase() + "|" + t.getLocation() + "|" + t.getIoType());
 		}
 		return rows;
 	}
@@ -35,13 +35,33 @@ public class TestAnalyseProject {
 		System.out.println("Errors: " + a.getErrors());
 		assertEquals(14, a.getCountJobs());
 		assertTrue(a.getErrors().isEmpty());
-		assertTrue(rows.contains("test_oracle_tables|scott.emp|orcl|orahost1/orcl|read"));
-		assertTrue(rows.contains("test_oracle_tables|dwh_core.fact_sales|dwh|orarac/dwh|write"));
+		// Oracle: no database, the instance is in SCHEMA; LOCATION is only the host
+		assertTrue(rows.contains("test_oracle_tables|scott.emp|null|orahost1|read"));
+		assertTrue(rows.contains("test_oracle_tables|dwh_core.fact_sales|null|orarac|write"));
+		// Oracle with only a TNS alias (OCI): the alias is the location
+		assertTrue(rows.toString(), rows.contains("test_oracle_tables|import.t_raw|null|tns_stage|read"));
 		assertTrue(rows.contains("test_db_types|stage.t1|null|10.0.0.11..13|write"));
 		assertTrue(rows.contains("test_db_types|t_vertica|null|null|create"));
-		assertTrue(rows.contains("test_db_types|core.t_sf|dwh|xy12345.eu-central-1/dwh|create"));
-		assertTrue(rows.contains("test_db_types|dbo.ta_ms|sales|sqlhost/sales|drop"));
+		assertTrue(rows.contains("test_db_types|core.t_sf|dwh|xy12345.eu-central-1|create"));
+		assertTrue(rows.contains("test_db_types|dbo.ta_ms|sales|sqlhost|drop"));
 		assertTrue(rows.contains("test_bulk_tables|stage9.bulk_exa|null|exa9|drop"));
+		// schema and table name as separate fields
+		List<String> split = new ArrayList<>();
+		for (AnalyseProject.TableUsage t : a.getTables()) {
+			split.add(t.getJobName() + "|" + t.getDatabase() + "|" + t.getSchema() + "|" + t.getTableName() + "|" + t.getIoType());
+		}
+		// Oracle: the instance as schema, the Oracle schema is left out
+		assertTrue(split.contains("test_oracle_tables|null|orcl|emp|read"));
+		assertTrue(split.contains("test_oracle_tables|null|dwh|fact_sales|write"));
+		// OCI: only the TNS alias is known
+		assertTrue(split.toString(), split.contains("test_oracle_tables|null|tns_stage|t_raw|read"));
+		// other databases keep database and schema
+		assertTrue(split.contains("test_db_types|dwh|core|fact|write"));
+		assertTrue(split.contains("test_db_types|null|null|t_vertica|create"));
+		// MySQL: no schema, the database is in DATABASE
+		assertTrue(split.contains("test_db_types|shop|null|orders|read"));
+		// a name computed at runtime is not split
+		assertTrue(split.toString(), split.contains("test_db_types|dwh|null|((string)globalmap.get(row1.name))|write"));
 		boolean found = false;
 		for (AnalyseProject.JobCall c : a.getJobChain()) {
 			if (c.getParentJob().equals("test_job_chain") && c.getChildJob().equals("test_child_job1")) {
