@@ -1722,4 +1722,25 @@ public class TestStrictSQLParser {
 		assertNull(p.getParserErrorLog());
 	}
 
+	@Test
+	public void testMssqlMerge() throws Exception {
+		StrictSQLParser p = new StrictSQLParser();
+		p.setDefaultSchema("dbo");
+		p.parseScriptFromCode("MERGE INTO dbo.orders AS tgt USING stage.orders AS src ON tgt.id = src.id\n"
+				+ "  WHEN MATCHED AND src.amount <> tgt.amount THEN UPDATE SET tgt.amount = src.amount\n"
+				+ "  WHEN NOT MATCHED BY TARGET THEN INSERT (id, amount) VALUES (src.id, src.amount)\n"
+				+ "  WHEN NOT MATCHED BY SOURCE THEN DELETE;\n"
+				+ "MERGE [dwh].[customers] WITH (HOLDLOCK) AS t USING (SELECT c.id, c.name FROM [stage].[cust] c JOIN dwh.regions r ON r.id = c.rid) AS s ON t.id = s.id\n"
+				+ "  WHEN MATCHED THEN UPDATE SET t.name = s.name WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name);\n"
+				+ "MERGE dbo.t3 AS t USING dbo.s3 AS s ON t.id = s.id WHEN MATCHED THEN DELETE OUTPUT $action, deleted.id INTO dbo.merge_log (action, id);\n"
+				+ "WITH src AS (SELECT id, a FROM stage.s4) MERGE INTO dbo.t4 AS t USING src ON t.id = src.id WHEN MATCHED THEN UPDATE SET t.a = src.a;\n"
+				+ "MERGE TOP (100) dbo.t5 AS t USING stage.s5 AS s ON t.id = s.id WHEN NOT MATCHED THEN INSERT DEFAULT VALUES;\n"
+				+ "MERGE INTO dbo.t6 AS t USING #tmp AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.[output] = s.[output] OUTPUT inserted.* INTO @log;\n"
+				+ "MERGE dbo.t7 AS t USING stage.s7 AS s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.a = s.a OPTION (MAXDOP 1);");
+		// the OUTPUT INTO table is written too, a table variable and a temporary table are no tables
+		assertEquals("[dbo.orders, dwh.customers, dbo.merge_log, dbo.t3, dbo.t4, dbo.t5, dbo.t6, dbo.t7]", p.getTablesWritten().toString());
+		assertEquals("[stage.orders, stage.cust, dwh.regions, dbo.s3, stage.s4, stage.s5, stage.s7]", p.getTablesRead().toString());
+		assertNull(p.getParserErrorLog());
+	}
+
 }

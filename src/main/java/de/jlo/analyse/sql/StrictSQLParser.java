@@ -61,6 +61,16 @@ public class StrictSQLParser {
 	private static final Pattern COPY_NOLOAD = Pattern.compile("\\bnoload\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern INSERT_ALL_PATTERN = Pattern.compile("^insert\\s+(?:all|first)\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern INSERT_ALL_TARGET = Pattern.compile("\\binto\\s+([^\\s(]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_MERGE_START = Pattern.compile("^(?:with\\b.*?\\)\\s*)?merge\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern MSSQL_MERGE_TOP = Pattern.compile("\\bmerge\\s+top\\s*\\([^)]*\\)(?:\\s+percent)?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_MERGE_WITHOUT_INTO = Pattern.compile("\\bmerge\\s+(?!(?:/\\*.*?\\*/\\s*)?into\\b)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_TABLE_HINT = Pattern.compile("\\bwith\\s*\\(\\s*(?:holdlock|serializable|tablock|tablockx|updlock|rowlock|paglock|nolock|readpast|readcommitted|repeatableread|xlock|index)\\b[^)]*\\)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_NOT_MATCHED_BY_TARGET = Pattern.compile("\\bnot\\s+matched\\s+by\\s+target\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_NOT_MATCHED_BY_SOURCE = Pattern.compile("\\bnot\\s+matched\\s+by\\s+source\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_DEFAULT_VALUES = Pattern.compile("\\binsert\\s+default\\s+values\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_OUTPUT = Pattern.compile("(?<![.\\w\\[\\]\"])output\\s+(?![=,)])(.*)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+	private static final Pattern MSSQL_OUTPUT_INTO = Pattern.compile("\\binto\\s+([^\\s(;]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MSSQL_OPTION = Pattern.compile("\\boption\\s*\\([^)]*\\)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RENAME_TABLE_PATTERN = Pattern.compile("^rename\\s+table\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	
 	private List<String> listInputTables = new ArrayList<>();
@@ -448,11 +458,19 @@ public class StrictSQLParser {
 	/**
 	 * Adds the table once (case ignored), temporary tables of the script are not added
 	 */
+	/**
+	 * @return true for MSSQL temporary tables (#t, ##t, also with the default schema in front)
+	 */
+	private static boolean isMssqlTempTable(String name) {
+		int pos = name.lastIndexOf('.');
+		return name.substring(pos + 1).startsWith("#");
+	}
+
 	private void addTable(List<String> list, String name) {
 		if (name == null || name.trim().isEmpty()) {
 			return;
 		}
-		if (list != listCreateTempTables && containsIgnoreCase(listCreateTempTables, name)) {
+		if (list != listCreateTempTables && (containsIgnoreCase(listCreateTempTables, name) || isMssqlTempTable(name))) {
 			return;
 		}
 		if (containsIgnoreCase(list, name) == false) {
@@ -477,6 +495,7 @@ public class StrictSQLParser {
 		sql = normalizeInsertOverwrite(sql);
 		sql = removeOnConflict(sql);
 		sql = normalizeSnowflakeSyntax(sql);
+		sql = normalizeMssqlMerge(sql);
 		for (String name : SimpleSQLParser.findFromTables(sql)) {
 			if (name.equalsIgnoreCase("dual") == false) {
 				addTable(listInputTables, getFullQualifiedName(name));
@@ -567,6 +586,35 @@ public class StrictSQLParser {
 			addTable(listInputTables, getFullQualifiedName(name));
 		}
 		return sql.substring(0, m.start());
+	}
+
+	/**
+	 * T-SQL MERGE parts JSqlParser does not know, replaced because only the tables matter:
+	 * TOP (n) [PERCENT] and table hints (WITH (HOLDLOCK)) are removed, MERGE without INTO gets INTO,
+	 * WHEN NOT MATCHED BY TARGET becomes WHEN NOT MATCHED, WHEN NOT MATCHED BY SOURCE (changes the target
+	 * like WHEN MATCHED) becomes WHEN MATCHED, INSERT DEFAULT VALUES gets a value list, OPTION (...) is removed.
+	 * The OUTPUT clause is removed, its INTO table (not a table variable or temporary table) is written.
+	 */
+	private String normalizeMssqlMerge(String sql) {
+		if (MSSQL_MERGE_START.matcher(SimpleSQLParser.removeAllComments(sql).trim()).find() == false) {
+			return sql;
+		}
+		String result = MSSQL_MERGE_TOP.matcher(sql).replaceAll("MERGE");
+		result = MSSQL_MERGE_WITHOUT_INTO.matcher(result).replaceAll("MERGE INTO ");
+		result = MSSQL_TABLE_HINT.matcher(result).replaceAll("");
+		result = MSSQL_NOT_MATCHED_BY_TARGET.matcher(result).replaceAll("NOT MATCHED");
+		result = MSSQL_NOT_MATCHED_BY_SOURCE.matcher(result).replaceAll("MATCHED");
+		result = MSSQL_DEFAULT_VALUES.matcher(result).replaceAll("INSERT (default_values) VALUES (NULL)");
+		result = MSSQL_OPTION.matcher(result).replaceAll("");
+		Matcher output = MSSQL_OUTPUT.matcher(result);
+		if (output.find()) {
+			Matcher into = MSSQL_OUTPUT_INTO.matcher(output.group(1));
+			if (into.find() && into.group(1).startsWith("@") == false) {
+				addTable(listOutputTables, getFullQualifiedName(into.group(1)));
+			}
+			result = result.substring(0, output.start());
+		}
+		return result;
 	}
 
 	/**
@@ -703,6 +751,7 @@ public class StrictSQLParser {
 		sql = removeOnConflict(sql);
 		sql = normalizeSnowflakeMerge(sql);
 		sql = normalizeSnowflakeSyntax(sql);
+		sql = normalizeMssqlMerge(sql);
 		parsedSQLCode = SQLCodeUtil.removeDisturbingTerms(
 								SQLCodeUtil.removeIntoFromSelect(
 								SQLCodeUtil.replaceHashCommentsAndAssignments(
