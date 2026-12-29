@@ -185,6 +185,7 @@ Which parameters are read is configured per component in `src/main/resources/tab
 | Amazon Redshift | Database; in `db.schema.table` the first part | Schema, else `public` |
 | Snowflake | Database (the host is the account) | Schema |
 | Exasol | none (Exasol has no database names) | Schema |
+| SAP RFC (tSAPRFCConnection) | System ID: message server *System ID*, application server *R3 name* (tSAPRFCConnection 4.3 or later) | none |
 | JDBC (tJDBC, JDBC component kit) | from the JDBC URL (oracle, mysql, mariadb, postgresql, redshift, sqlserver, jtds, db2, exa, sap (HANA), snowflake and other `jdbc:x://host:port/database` URLs) | from the URL (e.g. `currentSchema`), else as above |
 
 In the component tAnalyseTalendJobs an Oracle table has no DATABASE: the instance (SID, service name or TNS alias) is delivered as SCHEMA, LOCATION is the host (with only a TNS alias: the alias), the Oracle schema is left out. `DatabaseTable.isOracle()` marks these tables, `getDatabaseName()` stays the instance.
@@ -193,7 +194,7 @@ tCreateTable is supported for Oracle, MS SQL Server, MySQL, Exasol, DB2, Postgre
 
 The TableTransfer components (tMysqlTableTransfer, tPostgresqlTableTransfer and tDBTableTransfer for all other databases) read the source query only with *Use query*, otherwise the source table, and write no target table in backup only mode.
 
-Components without `DB_TYPE` (generic tDB components, SAP RFC, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
+SAP RFC (tSAPRFCConnection): the system id (message server: System ID, application server: R3 name) is the database, SAP tables have no schema. Components without `DB_TYPE` (generic tDB components, tSQLScriptParser) keep the old way: `getDatabaseName()` is null and the database name is the first part of the table name.
 
 Context variables without a value become `%`.
 

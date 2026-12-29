@@ -21,6 +21,8 @@ public class DatabaseLocationResolver {
 	public static final String REDSHIFT = "REDSHIFT";
 	/** host (account), database and schema are read from the parameters configured as HOST, DBNAME and SCHEMA */
 	public static final String SNOWFLAKE = "SNOWFLAKE";
+	/** SAP: host and system id (as database) are read from the parameters configured as HOST and DBNAME (per server type), no schema */
+	public static final String SAP = "SAP";
 
 	private final ContextVarResolver contextVarResolver;
 

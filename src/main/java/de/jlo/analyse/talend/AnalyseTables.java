@@ -420,6 +420,9 @@ public class AnalyseTables {
 		if (DatabaseLocationResolver.SNOWFLAKE.equals(dbType)) {
 			// parameter names differ between connection and other components, they are configured
 			return new DatabaseLocation(getValue(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA"));
+		} else if (DatabaseLocationResolver.SAP.equals(dbType)) {
+			// the SAP system id is the database (the parameter depends on the server type, VARIANT_PARAM), SAP tables have no schema
+			return new DatabaseLocation(getValue(c, "HOST"), getValue(c, "DBNAME"), null);
 		} else if (dbType != null) {
 			return databaseLocationResolver.resolve(c, dbType, getProperty(c, "JDBC_URL"));
 		}

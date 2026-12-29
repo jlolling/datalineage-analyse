@@ -23,6 +23,41 @@ public class TestAnalyseProject {
 		return rows;
 	}
 
+	private static String analyseError(AnalyseProject a) {
+		try {
+			a.analyse();
+		} catch (Exception e) {
+			return e.getMessage();
+		}
+		return null;
+	}
+
+	@Test
+	public void testFilterMatchesNoJob() throws Exception {
+		// job name and pattern must both match: here they exclude each other
+		AnalyseProject a = new AnalyseProject(projectRoot);
+		a.setJobName("L_S_120_LOAD_SAP_CH_CustInvoice");
+		a.setJobNamePattern("^ai_smar_");
+		String message = analyseError(a);
+		assertTrue(message, message != null && message.contains("job name: L_S_120_LOAD_SAP_CH_CustInvoice and job name pattern: ^ai_smar_ (a job must match both)"));
+		// also with die on error false: the settings are wrong, not a job
+		a = new AnalyseProject(projectRoot);
+		a.setDieOnError(false);
+		a.setJobName("no_such_job");
+		message = analyseError(a);
+		assertTrue(message, message != null && message.startsWith("No job of the project") && message.endsWith("job name: no_such_job"));
+		a = new AnalyseProject(projectRoot);
+		a.setJobNamePattern("^no_such_");
+		message = analyseError(a);
+		assertTrue(message, message != null && message.endsWith("job name pattern: ^no_such_"));
+		// a matching filter works as before
+		a = new AnalyseProject(projectRoot);
+		a.setJobName("L_S_120_LOAD_SAP_CH_CustInvoice");
+		a.setJobNamePattern("^L_S_");
+		a.analyse();
+		assertEquals(1, a.getCountJobs());
+	}
+
 	@Test
 	public void testTableNamesWithJobNameAndConnectionDatabase() throws Exception {
 		// MySQL tables named with jobName, database from DBNAME of the referenced connection (context variable)
@@ -49,6 +84,9 @@ public class TestAnalyseProject {
 		}
 		assertTrue(split.contains("dkg_data|null|" + prefix + "customer_tmp|192.168.1.13|drop"));
 		assertTrue(split.contains("dwh|null|dim_date|192.168.1.13|read"));
+		// SAP tables: the system id of the tSAPRFCConnection (SYSTEMID, here context.SAP_XZ4_SystemNumber) as database, no schema
+		assertTrue(split.toString(), split.contains("00|null|vbrk|192.168.4.4|read"));
+		assertTrue(split.toString(), split.contains("00|null|/kloe/ave929_2|192.168.4.4|read"));
 		// every table of the MySQL connection has its database
 		for (String row : split) {
 			if (row.contains("|192.168.1.13|")) {
@@ -180,8 +218,9 @@ public class TestAnalyseProject {
 		assertEquals(1, a.getCountJobs());
 		AnalyseProject b = new AnalyseProject(projectRoot);
 		b.setJobName("test_child_job1");
-		b.setJobNamePattern("^test_job_chain$"); // both must match
-		b.analyse();
+		b.setJobNamePattern("^test_job_chain$"); // both must match: no job, an error
+		String message = analyseError(b);
+		assertTrue(message, message != null && message.contains("(a job must match both)"));
 		assertEquals(0, b.getCountJobs());
 	}
 

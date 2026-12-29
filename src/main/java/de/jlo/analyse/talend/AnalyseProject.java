@@ -257,10 +257,27 @@ public class AnalyseProject {
 		if (project.getCountJobs() == 0) {
 			throw new Exception("The project does not contain jobs. Check the project root folder: " + projectRootDir);
 		}
+		List<Job> jobs = new ArrayList<>();
 		for (Job job : project.getJobs(jobNamePattern, true)) {
-			if (jobName != null && jobName.equalsIgnoreCase(job.getJobName()) == false) {
-				continue;
+			if (jobName == null || jobName.equalsIgnoreCase(job.getJobName())) {
+				jobs.add(job);
 			}
+		}
+		if (jobs.isEmpty()) {
+			// a filter that matches no job is a mistake in the settings, not an empty result
+			StringBuilder filter = new StringBuilder();
+			if (jobName != null) {
+				filter.append("job name: ").append(jobName);
+			}
+			if (jobNamePattern != null) {
+				if (filter.length() > 0) {
+					filter.append(" and ");
+				}
+				filter.append("job name pattern: ").append(jobNamePattern);
+			}
+			throw new Exception("No job of the project " + projectRootDir + " matches the " + filter + (jobName != null && jobNamePattern != null ? " (a job must match both)" : ""));
+		}
+		for (Job job : jobs) {
 			try {
 				if (jobName != null && contextValuesSet) {
 					analyseJobWithChildren(job);

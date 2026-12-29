@@ -25,7 +25,7 @@ Changes in the project folder during the run are not seen.
 
 | Parameter | Description |
 |---|---|
-| Job name filter | Regular expression, only jobs whose name contains a match are analysed. Empty: all jobs. Together with Job name a job must match both. |
+| Job name filter | Regular expression, only jobs whose name contains a match are analysed. Empty: all jobs. Together with Job name a job must match both. If Job name or Job name filter is set and no job matches, the component stops with an error (also without Die on error): a filter that finds nothing is a mistake in the settings. |
 
 ## Context values from outside
 
@@ -92,7 +92,7 @@ One row per job, table and kind of use. The schema is fixed (all columns String)
 | Column | Length | Nullable | Description |
 |---|---|---|---|
 | JOB_NAME | 255 | no | The job using the table. |
-| DATABASE | 255 | yes | Database name (PostgreSQL, MS SQL Server, DB2, Redshift, Snowflake, MySQL database). Null if not known, always null for Oracle and Exasol. |
+| DATABASE | 255 | yes | Database name (PostgreSQL, MS SQL Server, DB2, Redshift, Snowflake, MySQL database, SAP system id: System ID of a message server, R3 name of an application server). Null if not known, always null for Oracle and Exasol. |
 | SCHEMA | 255 | yes | Schema of the table, null if not known. Always null for MySQL and MariaDB (there the database is the schema, see DATABASE). Oracle: the instance (SID, service name or TNS alias), the Oracle schema of the table is not delivered. |
 | TABLE_NAME | 512 | no | Table name without database and schema. A name computed at runtime (e.g. `((String)globalMap.get("name"))`) is delivered as written, SCHEMA is then null. |
 | LOCATION | 512 | yes | Host of the database without port (e.g. `orahost1`, Exasol `exa9`, Snowflake account `xy12345.eu-central-1`). Oracle with only a TNS alias (OCI, no host): the TNS alias. Null if not known. Never contains the database. |
@@ -103,7 +103,7 @@ Rules:
 - A table used in several ways by one job gets one row per way, e.g. CREATE TABLE AS SELECT: `create` and `write`. The rows of a job come in the order read, write, create, drop.
 - `drop` comes from DROP TABLE in SQL, from renamed tables (ALTER TABLE ... RENAME TO, RENAME TABLE, MSSQL `sp_rename`: old name `drop`, new name `create`) and from the table action drop and create (then the table also gets a `create` row).
 - A table without schema in the component or SQL gets the default schema of the connection (PostgreSQL `public`, MS SQL Server `dbo`, DB2 the user …).
-- Components without known database type (generic tDB components, SAP, tSQLScriptParser): DATABASE is null, everything before the last dot of the name is delivered as SCHEMA, also if it is the database.
+- Components without known database type (generic tDB components, tSQLScriptParser): DATABASE is null, everything before the last dot of the name is delivered as SCHEMA, also if it is the database.
 - Oracle: two tables with the same name in different Oracle schemas of one instance (`scott.emp`, `hr.emp`) give the same values in SCHEMA and TABLE_NAME.
 - A context variable without value in the chosen contexts becomes `placeholder` in table names. Choose the contexts with the parameter Context names (e.g. `"production,Default"`), or give the values with a tAnalyseTalendJobsContext.
 
