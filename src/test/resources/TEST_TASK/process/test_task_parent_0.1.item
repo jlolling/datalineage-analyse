@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><talendfile:ProcessType xmlns:talendfile="platform:/resource/org.talend.model/model/TalendFile.xsd" xmlns:xmi="http://www.omg.org/XMI" defaultContext="Default" jobType="Standard" xmi:version="2.0">
+  <!-- the job of a task: calls child1 with the whole context, child2 with context prod and Context Param (pg_db from a literal and a context variable, schema_name from globalMap and target_table from a flow column are computed at runtime) -->
+  <context confirmationNeeded="false" hide="false" name="Default">
+    <contextParameter comment="" internalId="_Default_pg_host" name="pg_host" prompt="pg_host?" promptNeeded="false" repositoryContextId="built-in" type="id_String" value="parenthost"/>
+    <contextParameter comment="" internalId="_Default_env" name="env" prompt="env?" promptNeeded="false" repositoryContextId="built-in" type="id_String" value="test"/>
+  </context>
+  <node componentName="tPostgresqlInput" componentVersion="0.102" offsetLabelX="0" offsetLabelY="0" posX="300" posY="100">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tDBInput_1"/>
+    <elementParameter field="CHECK" name="USE_EXISTING_CONNECTION" value="false"/>
+    <elementParameter field="TEXT" name="HOST" value="context.pg_host"/>
+    <elementParameter field="TEXT" name="DBNAME" value="&quot;parentdb&quot;"/>
+    <elementParameter field="TEXT" name="SCHEMA_DB" value="&quot;&quot;"/>
+    <elementParameter field="MEMO_SQL" name="QUERY" value="&quot;select * from public.parent_t&quot;"/>
+  </node>
+  <node componentName="tRunJob" componentVersion="0.101" offsetLabelX="0" offsetLabelY="0" posX="300" posY="300">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tRunJob_1"/>
+    <elementParameter field="CHECK" name="USE_DYNAMIC_JOB" value="false"/>
+    <elementParameter field="PROCESS_TYPE" name="PROCESS" value="test_task_child1"/>
+    <elementParameter field="TECHNICAL" name="PROCESS:PROCESS_TYPE_CONTEXT" value="Default"/>
+    <elementParameter field="TECHNICAL" name="PROCESS:PROCESS_TYPE_PROCESS" value="TASK:_TaskChild10000000000001"/>
+    <elementParameter field="TECHNICAL" name="PROCESS:PROCESS_TYPE_VERSION" value="Latest"/>
+    <elementParameter field="CHECK" name="TRANSMIT_WHOLE_CONTEXT" value="true"/>
+    <elementParameter field="TABLE" name="CONTEXTPARAMS"/>
+  </node>
+  <node componentName="tRunJob" componentVersion="0.101" offsetLabelX="0" offsetLabelY="0" posX="300" posY="300">
+    <elementParameter field="TEXT" name="UNIQUE_NAME" value="tRunJob_2"/>
+    <elementParameter field="CHECK" name="USE_DYNAMIC_JOB" value="false"/>
+    <elementParameter field="PROCESS_TYPE" name="PROCESS" value="test_task_child2"/>
+    <elementParameter field="TECHNICAL" name="PROCESS:PROCESS_TYPE_CONTEXT" value="prod"/>
+    <elementParameter field="TECHNICAL" name="PROCESS:PROCESS_TYPE_PROCESS" value="TASK:_TaskChild20000000000001"/>
+    <elementParameter field="TECHNICAL" name="PROCESS:PROCESS_TYPE_VERSION" value="Latest"/>
+    <elementParameter field="CHECK" name="TRANSMIT_WHOLE_CONTEXT" value="false"/>
+    <elementParameter field="TABLE" name="CONTEXTPARAMS">
+      <elementValue elementRef="PARAM_NAME_COLUMN" value="pg_host"/>
+      <elementValue elementRef="PARAM_VALUE_COLUMN" value="context.pg_host"/>
+      <elementValue elementRef="PARAM_NAME_COLUMN" value="pg_db"/>
+      <elementValue elementRef="PARAM_VALUE_COLUMN" value="&quot;dwh_&quot; + context.env"/>
+      <elementValue elementRef="PARAM_NAME_COLUMN" value="schema_name"/>
+      <elementValue elementRef="PARAM_VALUE_COLUMN" value="((String)globalMap.get(&quot;schema&quot;))"/>
+      <elementValue elementRef="PARAM_NAME_COLUMN" value="target_table"/>
+      <elementValue elementRef="PARAM_VALUE_COLUMN" value="row1.target"/>
+    </elementParameter>
+  </node>
+</talendfile:ProcessType>

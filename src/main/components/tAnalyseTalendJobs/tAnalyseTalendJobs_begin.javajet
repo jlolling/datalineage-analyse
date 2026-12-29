@@ -16,6 +16,9 @@
 	String defaultContext = ElementParameterParser.getValue(node, "__DEFAULT_CONTEXT__");
 	boolean dieOnError = "true".equals(ElementParameterParser.getValue(node, "__DIE_ON_ERROR__"));
 	String jobNamePattern = ElementParameterParser.getValue(node, "__JOB_NAME_PATTERN__");
+	String jobName = ElementParameterParser.getValue(node, "__JOB_NAME__");
+	boolean useContextValues = "true".equals(ElementParameterParser.getValue(node, "__USE_CONTEXT_VALUES__"));
+	String contextComponent = ElementParameterParser.getValue(node, "__CONTEXT_COMPONENT__");
 	String connTablesName = null;
 	List<? extends IConnection> connsTables = node.getOutgoingConnections("TABLES");
 	if (connsTables != null && connsTables.size() > 0) {
@@ -40,6 +43,28 @@
 <%	if (jobNamePattern != null && jobNamePattern.trim().isEmpty() == false) { %>
 	<%=cid%>.setJobNamePattern(<%=jobNamePattern%>);
 <%	} %>
+<%	if (jobName != null && jobName.trim().isEmpty() == false) { %>
+	<%=cid%>.setJobName(<%=jobName%>);
+<%	} %>
+<%	if (useContextValues) {
+		if (contextComponent != null && contextComponent.trim().isEmpty() == false) { %>
+	{
+		Object contextValues_<%=cid%> = globalMap.get("<%=contextComponent%>_CONTEXT_VALUES");
+		if (contextValues_<%=cid%> == null) {
+			String message_<%=cid%> = "The context values of <%=contextComponent%> are missing: it must run before <%=cid%> (e.g. in a subjob before, connected by OnSubjobOk)";
+			globalMap.put("<%=cid%>_ERROR_MESSAGE", message_<%=cid%>);
+			throw new Exception(message_<%=cid%>);
+		}
+		<%=cid%>.setContextValues((java.util.Map<String, ?>) contextValues_<%=cid%>);
+	}
+<%		} else { %>
+	if (true) {
+		String message_<%=cid%> = "<%=cid%>: Use context values is set, but no tAnalyseTalendJobsContext is selected";
+		globalMap.put("<%=cid%>_ERROR_MESSAGE", message_<%=cid%>);
+		throw new Exception(message_<%=cid%>);
+	}
+<%		}
+	} %>
 	<%=cid%>.setDieOnError(<%=dieOnError%>);
 	try {
 		<%=cid%>.analyse();

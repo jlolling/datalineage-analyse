@@ -1,0 +1,44 @@
+<%@ jet 
+	imports="
+		org.talend.core.model.process.INode
+		org.talend.core.model.process.ElementParameterParser
+		org.talend.core.model.process.IConnection
+		org.talend.core.model.process.IConnectionCategory
+		org.talend.designer.codegen.config.CodeGeneratorArgument
+		java.util.List
+	" 
+%>
+<%
+	CodeGeneratorArgument codeGenArgument = (CodeGeneratorArgument) argument;
+	INode node = (INode) codeGenArgument.getArgument();
+	String cid = node.getUniqueName();
+	String nameColumn = ElementParameterParser.getValue(node, "__NAME_COLUMN__");
+	String valueColumn = ElementParameterParser.getValue(node, "__VALUE_COLUMN__");
+	boolean hasInput = false;
+	List<? extends IConnection> inConns = node.getIncomingConnections();
+	if (inConns != null) {
+		for (IConnection conn : inConns) {
+			if (conn.getLineStyle().hasConnectionCategory(IConnectionCategory.DATA)) {
+				hasInput = true;
+				break;
+			}
+		}
+	}
+	// without these settings the main part does nothing: the analysis would silently run without the values
+	String missing = null;
+	if (hasInput == false) {
+		missing = "no input flow";
+	} else if (nameColumn == null || nameColumn.trim().isEmpty()) {
+		missing = "no column with the name of the context variable selected";
+	} else if (valueColumn == null || valueColumn.trim().isEmpty()) {
+		missing = "no column with the value of the context variable selected";
+	}
+	if (missing != null) { %>
+	if (true) {
+		throw new Exception("<%=cid%>: <%=missing%>");
+	}
+<%	} %>
+	// context values read by tAnalyseTalendJobs (Use context values of a tAnalyseTalendJobsContext), new for every run of the subjob
+	java.util.Map<String, String> values_<%=cid%> = new java.util.LinkedHashMap<String, String>();
+	globalMap.put("<%=cid%>_CONTEXT_VALUES", values_<%=cid%>);
+	int nb_line_<%=cid%> = 0;

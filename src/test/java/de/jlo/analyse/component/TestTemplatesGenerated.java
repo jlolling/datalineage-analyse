@@ -18,6 +18,7 @@ import de.jlo.analyse.TestUtil;
 import de.jlo.talendcomp.javajet.JavaSourceCompiler;
 import de.jlo.talendcomp.javajet.JetComponent;
 import de.jlo.talendcomp.javajet.mock.FakeConnection;
+import de.jlo.talendcomp.javajet.mock.FakeMetadataTable;
 import de.jlo.talendcomp.javajet.mock.FakeNode;
 import de.jlo.talendcomp.javajet.mock.FakeProcess;
 
@@ -44,8 +45,46 @@ public class TestTemplatesGenerated {
 			}
 		}
 
+		JetComponent contextComponent = null;
+		FakeNode contextNode = null;
+		String[][] contextRows = null;
+
+		/**
+		 * Adds a subjob tFixedFlowInput -> tAnalyseTalendJobsContext before the analysis and selects it in the analysis.
+		 */
+		void useContextValues(String... nameValues) {
+			contextComponent = JetComponent.load(Paths.get("src/main/components/tAnalyseTalendJobsContext"));
+			contextNode = process.addNode(contextComponent.createNode("tAnalyseTalendJobsContext_1"));
+			FakeNode source = process.addNode(new FakeNode("tFixedFlowInput_1", "tFixedFlowInput"));
+			source.setSchema(new FakeMetadataTable("ctx").addColumn("key", "id_String").addColumn("value", "id_String"));
+			FakeConnection.connect(source, contextNode, "ctx", EConnectionType.FLOW_MAIN);
+			contextNode.setParam("NAME_COLUMN", "key");
+			contextNode.setParam("VALUE_COLUMN", "value");
+			contextRows = new String[nameValues.length / 2][];
+			for (int i = 0; i < contextRows.length; i++) {
+				contextRows[i] = new String[] {nameValues[2 * i], nameValues[2 * i + 1]};
+			}
+			node.setParam("USE_CONTEXT_VALUES", true);
+			node.setParam("CONTEXT_COMPONENT", "tAnalyseTalendJobsContext_1");
+		}
+
 		String begin() {
 			return component.generate(JetComponent.BEGIN, node);
+		}
+
+		private String contextSubjob() {
+			if (contextComponent == null) {
+				return "";
+			}
+			StringBuilder sb = new StringBuilder("{\nctxStruct ctx = null;\n");
+			sb.append(contextComponent.generate(JetComponent.BEGIN, contextNode)).append("\n");
+			for (String[] r : contextRows) {
+				sb.append("ctx = new ctxStruct(); ctx.key = ").append(r[0] == null ? "null" : "\"" + r[0] + "\"")
+					.append("; ctx.value = ").append(r[1] == null ? "null" : "\"" + r[1] + "\"").append(";\n");
+				sb.append(contextComponent.generate(JetComponent.MAIN, contextNode)).append("\n");
+			}
+			sb.append(contextComponent.generate(JetComponent.END, contextNode)).append("\n}\n");
+			return sb.toString();
 		}
 
 		/**
@@ -60,10 +99,12 @@ public class TestTemplatesGenerated {
 					+ "public class " + className + " implements java.util.function.Function<java.util.Map<String, Object>, java.util.List<String>> {\n"
 					+ "public static class tablesStruct { public String JOB_NAME; public String DATABASE; public String SCHEMA; public String TABLE_NAME; public String LOCATION; public String IO_TYPE; }\n"
 					+ "public static class chainStruct { public String PARENT_JOB; public String CHILD_JOB; }\n"
+					+ "public static class ctxStruct { public String key; public String value; }\n"
 					+ "public java.util.List<String> apply(java.util.Map<String, Object> globalMap) {\n"
 					+ "try { return run(globalMap); } catch (Exception e) { throw new RuntimeException(e); }\n}\n"
 					+ "private java.util.List<String> run(java.util.Map<String, Object> globalMap) throws Exception {\n"
 					+ "java.util.List<String> result = new java.util.ArrayList<>();\n"
+					+ contextSubjob()
 					+ "tablesStruct tables = null;\nchainStruct chain = null;\n"
 					+ begin() + "\n"
 					+ "if (tables != null) { result.add(\"T|\" + tables.JOB_NAME + \"|\" + (tables.SCHEMA != null ? tables.SCHEMA + \".\" : \"\") + tables.TABLE_NAME + \"|\" + tables.DATABASE + \"|\" + tables.LOCATION + \"|\" + tables.IO_TYPE); }\n"
@@ -93,7 +134,7 @@ public class TestTemplatesGenerated {
 		assertEquals(3, countChain);
 		assertEquals(Integer.valueOf((int) countTables), globalMap.get("tAnalyseTalendJobs_1_TABLES_NB_LINE"));
 		assertEquals(Integer.valueOf(3), globalMap.get("tAnalyseTalendJobs_1_JOB_CHAIN_NB_LINE"));
-		assertEquals(Integer.valueOf(14), globalMap.get("tAnalyseTalendJobs_1_NB_JOBS"));
+		assertEquals(Integer.valueOf(15), globalMap.get("tAnalyseTalendJobs_1_NB_JOBS"));
 		assertEquals(Integer.valueOf(0), globalMap.get("tAnalyseTalendJobs_1_NB_ERRORS"));
 		assertNull(globalMap.get("tAnalyseTalendJobs_1_ERROR_MESSAGE"));
 	}
@@ -112,6 +153,63 @@ public class TestTemplatesGenerated {
 		assertTrue(rows.contains("C|test_job_chain|test_child_job2"));
 		assertEquals(Integer.valueOf(1), globalMap.get("tAnalyseTalendJobs_1_NB_JOBS"));
 		assertEquals(Integer.valueOf(0), globalMap.get("tAnalyseTalendJobs_1_TABLES_NB_LINE"));
+	}
+
+	@Test
+	public void testJobNameAndContextValues() throws Exception {
+		Job job = new Job(true, true);
+		job.node.setParam("JOB_NAME", "\"test_oracle_tables\"");
+		job.useContextValues("ora_host", "tmchost", "ora_sid", null, null, "ignored");
+		Map<String, Object> globalMap = new HashMap<>();
+		List<String> rows = job.run(globalMap);
+		assertTrue(rows.toString(), rows.contains("T|test_oracle_tables|orcl.emp|null|tmchost|read"));
+		assertTrue(rows.stream().allMatch(r -> r.startsWith("T|test_oracle_tables|")));
+		assertEquals(Integer.valueOf(1), globalMap.get("tAnalyseTalendJobs_1_NB_JOBS"));
+		assertEquals("rows without name are skipped", Integer.valueOf(2), globalMap.get("tAnalyseTalendJobsContext_1_NB_LINE"));
+	}
+
+	@Test
+	public void testContextValuesHiddenHaveNoEffect() throws Exception {
+		Job job = new Job(true, false);
+		job.node.setParam("JOB_NAME", "\"test_oracle_tables\"");
+		job.useContextValues("ora_host", "tmchost");
+		job.node.setParam("USE_CONTEXT_VALUES", false);
+		assertFalse(job.begin().contains("_CONTEXT_VALUES"));
+		List<String> rows = job.run(new HashMap<>());
+		assertTrue(rows.toString(), rows.contains("T|test_oracle_tables|orcl.emp|null|orahost1|read"));
+	}
+
+	@Test
+	public void testContextColumnsMissingFail() throws Exception {
+		// without the columns the main part does nothing: the analysis must not run silently without the values
+		for (String missing : new String[] {"NAME_COLUMN", "VALUE_COLUMN"}) {
+			Job job = new Job(true, false);
+			job.node.setParam("JOB_NAME", "\"test_oracle_tables\"");
+			job.useContextValues("ora_host", "tmchost");
+			job.contextNode.setParam(missing, "");
+			try {
+				job.run(new HashMap<>());
+				throw new AssertionError("Exception expected without " + missing);
+			} catch (RuntimeException e) {
+				String message = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
+				assertTrue(message, message.startsWith("tAnalyseTalendJobsContext_1: no column with the"));
+			}
+		}
+	}
+
+	@Test
+	public void testContextComponentNotRunFails() throws Exception {
+		Job job = new Job(true, false);
+		job.node.setParam("USE_CONTEXT_VALUES", true);
+		job.node.setParam("CONTEXT_COMPONENT", "tAnalyseTalendJobsContext_9");
+		Map<String, Object> globalMap = new HashMap<>();
+		try {
+			job.run(globalMap);
+			throw new AssertionError("Exception expected");
+		} catch (RuntimeException e) {
+			String message = (String) globalMap.get("tAnalyseTalendJobs_1_ERROR_MESSAGE");
+			assertTrue("ERROR_MESSAGE: " + message, message != null && message.contains("tAnalyseTalendJobsContext_9"));
+		}
 	}
 
 	@Test

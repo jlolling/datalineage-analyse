@@ -1,0 +1,38 @@
+<%@ jet 
+	imports="
+		org.talend.core.model.process.INode
+		org.talend.core.model.process.ElementParameterParser
+		org.talend.core.model.process.IConnection
+		org.talend.core.model.process.IConnectionCategory
+		org.talend.designer.codegen.config.CodeGeneratorArgument
+		java.util.List
+	" 
+%>
+<%
+	CodeGeneratorArgument codeGenArgument = (CodeGeneratorArgument) argument;
+	INode node = (INode) codeGenArgument.getArgument();
+	String cid = node.getUniqueName();
+	String nameColumn = ElementParameterParser.getValue(node, "__NAME_COLUMN__");
+	String valueColumn = ElementParameterParser.getValue(node, "__VALUE_COLUMN__");
+	String inConnName = null;
+	List<? extends IConnection> inConns = node.getIncomingConnections();
+	if (inConns != null) {
+		for (IConnection conn : inConns) {
+			if (conn.getLineStyle().hasConnectionCategory(IConnectionCategory.DATA)) {
+				inConnName = conn.getName();
+				break;
+			}
+		}
+	}
+	if (inConnName != null && nameColumn != null && nameColumn.trim().isEmpty() == false
+			&& valueColumn != null && valueColumn.trim().isEmpty() == false) { %>
+	{
+		// Object: the columns can have any type, also primitives
+		Object name_<%=cid%> = <%=inConnName%>.<%=nameColumn%>;
+		if (name_<%=cid%> != null && String.valueOf(name_<%=cid%>).trim().isEmpty() == false) {
+			Object value_<%=cid%> = <%=inConnName%>.<%=valueColumn%>;
+			values_<%=cid%>.put(String.valueOf(name_<%=cid%>).trim(), value_<%=cid%> != null ? String.valueOf(value_<%=cid%>) : null);
+			nb_line_<%=cid%>++;
+		}
+	}
+<%	} %>

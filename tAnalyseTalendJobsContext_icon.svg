@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- list of context variables: name (orange) and value (grey), the target of the arrow -->
+  <rect x="6" y="6" width="25.5" height="25" rx="2.5" fill="#6b7280"/>
+  <rect x="7" y="7" width="23.5" height="23" rx="1.8" fill="#f4f8fe"/>
+  <rect x="23" y="9" width="5.5" height="1.9" rx="0.6" fill="#6b7280"/>
+  <rect x="9.5" y="16.2" width="7.5" height="3" rx="0.8" fill="#f59e0b"/>
+  <rect x="9.5" y="21.2" width="7.5" height="3" rx="0.8" fill="#f59e0b"/>
+  <rect x="9.5" y="26.2" width="7.5" height="3" rx="0.8" fill="#f59e0b"/>
+  <rect x="19" y="16.8" width="9.5" height="1.8" rx="0.6" fill="#6b7280"/>
+  <rect x="19" y="21.8" width="6" height="1.8" rx="0.6" fill="#6b7280"/>
+  <rect x="19" y="26.8" width="9.5" height="1.8" rx="0.6" fill="#6b7280"/>
+  <!-- green arrow like the Talend output components -->
+  <polygon points="1,3.2 11.2,3.2 11.2,0.2 21.2,7.6 11.2,15.2 11.2,12.2 1,12.2" fill="#16ca0d" stroke="#12960a" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

@@ -201,7 +201,8 @@ public class TestAnalyseTables {
 		int expected = 1;
 		int actual = listInputTables.size();
 		assertEquals("Number read tables wrong", expected, actual);
-		String expectedName = "127.0.0.1:vbak";
+		// the SAP system id (SYSTEMID of the connection) is the database
+		String expectedName = "127.0.0.1/ke4:vbak";
 		String actualName = listInputTables.get(0).toString();
 		assertEquals("Table name wrong", expectedName, actualName);
 		System.out.println("--------------------------");
@@ -222,7 +223,8 @@ public class TestAnalyseTables {
 		int expected = 1;
 		int actual = listInputTables.size();
 		assertEquals("Number read tables wrong", expected, actual);
-		String expectedName = "127.0.0.1:vbap";
+		// application server: R3NAME is the database, not the hidden SYSTEMID
+		String expectedName = "127.0.0.1/ke5:vbap";
 		String actualName = listInputTables.get(0).toString();
 		assertEquals("Table name wrong", expectedName, actualName);
 		System.out.println("--------------------------");

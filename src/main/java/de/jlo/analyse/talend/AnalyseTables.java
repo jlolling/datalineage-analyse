@@ -27,16 +27,21 @@ public class AnalyseTables {
 	private String tableSeparator = ",";
 	
 	public AnalyseTables(Job job) throws Exception {
+		this(job, null);
+	}
+
+	/**
+	 * @param job the job to analyse
+	 * @param context the context values to replace the context variables with, null: the context of the job (Job.getContext())
+	 */
+	public AnalyseTables(Job job, List<ContextParameter> context) throws Exception {
 		if (job == null) {
 			throw new IllegalArgumentException("job cannot be null");
 		}
 		this.job = job;
-		if (loadPropertiesDone == false) {
-			loadProperties();
-			loadPropertiesDone = true;
-		}
+		loadProperties();
 		contextVarResolver = new ContextVarResolver();
-		contextVarResolver.setContext(job.getContext());
+		contextVarResolver.setContext(context != null ? context : job.getContext());
 		contextVarResolver.setJobName(job.getJobName());
 		databaseLocationResolver = new DatabaseLocationResolver(contextVarResolver);
 	}
@@ -61,9 +66,13 @@ public class AnalyseTables {
 		return properties.getProperty(name + "." + key);
 	}
 
-	private void loadProperties() throws Exception {
-		try (InputStream is = this.getClass().getResourceAsStream("/" + propertiesFileName)) {
+	private static synchronized void loadProperties() throws Exception {
+		if (loadPropertiesDone) {
+			return;
+		}
+		try (InputStream is = AnalyseTables.class.getResourceAsStream("/" + propertiesFileName)) {
 			properties.load(is);
+			loadPropertiesDone = true;
 		} catch (Exception e) {
 			throw new Exception("Load properties from " + propertiesFileName + " failed: " + e.getMessage(), e);
 		}
@@ -411,6 +420,9 @@ public class AnalyseTables {
 		if (DatabaseLocationResolver.SNOWFLAKE.equals(dbType)) {
 			// parameter names differ between connection and other components, they are configured
 			return new DatabaseLocation(getValue(c, "HOST"), getValue(c, "DBNAME"), getValue(c, "SCHEMA"));
+		} else if (DatabaseLocationResolver.SAP.equals(dbType)) {
+			// the SAP system id is the database (the parameter depends on the server type, VARIANT_PARAM), SAP tables have no schema
+			return new DatabaseLocation(getValue(c, "HOST"), getValue(c, "DBNAME"), null);
 		} else if (dbType != null) {
 			return databaseLocationResolver.resolve(c, dbType, getProperty(c, "JDBC_URL"));
 		}

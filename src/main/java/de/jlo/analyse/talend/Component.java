@@ -72,9 +72,10 @@ public class Component {
 			}
 			for (ComponentAttribute a : listAttributes) {
 				if (a.getName().equals(actualName)) {
-					a.setJsonPath(jsonPath); // if not null the value will be extracted by json path
-					if (a.getValue() != null) {
-						return a;
+					// a copy, the attribute itself is not changed: the components of a cached project are shared
+					ComponentAttribute withPath = a.withJsonPath(jsonPath); // if not null the value will be extracted by json path
+					if (withPath.getValue() != null) {
+						return withPath;
 					}
 				}
 			}

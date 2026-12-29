@@ -19,20 +19,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class RegexUtil {
 
-	private static Map<String, Pattern> patternMap = new HashMap<String, Pattern>();
+	private static Map<String, Pattern> patternMap = new ConcurrentHashMap<String, Pattern>();
 	
 	private static Pattern compile(String regex) {
-		Pattern p = patternMap.get(regex);
-		if (p == null) {
-			p = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
-			patternMap.put(regex, p);
-		}
-		return p;
+		return patternMap.computeIfAbsent(regex, r -> Pattern.compile(r, Pattern.CASE_INSENSITIVE));
 	}
 	
     /**

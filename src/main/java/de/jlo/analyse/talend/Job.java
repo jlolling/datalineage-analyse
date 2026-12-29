@@ -142,10 +142,12 @@ public class Job implements Comparable<Job> {
 	}
 	
 	public Document getItemDoc() throws Exception {
-		if (itemDoc == null) {
-			itemDoc = project.readItem(this);
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			if (itemDoc == null) {
+				itemDoc = project.readItem(this);
+			}
+			return itemDoc;
 		}
-		return itemDoc;
 	}
 	
 	public void setItemDoc(Document itemDoc) {
@@ -161,15 +163,27 @@ public class Job implements Comparable<Job> {
 	}
 	
 	private void retrieveContext() throws Exception {
-		context = new ArrayList<>();
+		context = readContext(project.getDefaultContext());
+	}
+
+	/**
+	 * Reads the context variables of the job from the item file, without changing the context of this job (getContext()).
+	 * Used for an analysis with own context values: the jobs of a cached project are shared.
+	 * Empty values are left out.
+	 * @param contextNames the context names, comma separated, the first existing one is used;
+	 * none of them exists or null: the first context of the job
+	 * @return a new list
+	 */
+	public List<ContextParameter> readContext(String contextNames) throws Exception {
+		List<ContextParameter> context = new ArrayList<>();
 		Element root = getItemDoc().getRootElement();
 		List<Node> contextNodes = new ArrayList<Node>();
 		// search context with filter
-		if (project.getDefaultContext() != null) {
-			String[] defaultContextValues = project.getDefaultContext().split(",");
+		if (contextNames != null) {
+			String[] defaultContextValues = contextNames.split(",");
 			for (String contextName : defaultContextValues) {
 				if (contextName != null && contextName.trim().isEmpty() == false) {
-					String contextXPath = "context[@name='" + contextName + "']/contextParameter";
+					String contextXPath = "context[@name='" + contextName.trim() + "']/contextParameter";
 					contextNodes = root.selectNodes(contextXPath);
 					if (contextNodes.size() > 0) {
 						// we found a context with expected name
@@ -201,10 +215,29 @@ public class Job implements Comparable<Job> {
 				}
 			}
 		}
+		return context;
 	}
 	
 	public void addReplaceContext(List<ContextParameter> otherContext) throws Exception {
-		for (ContextParameter p : otherContext) {
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			for (ContextParameter p : otherContext) {
+				if (p.getValue() != null) {
+					if (context == null) {
+						retrieveContext();
+					}
+					if (context.contains(p)) {
+						context.remove(p);
+					}
+					context.add(p);
+				}
+			}
+		}
+	}
+	
+	public void addReplaceContextVariable(String key, String value) throws Exception {
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			ContextParameter p = new ContextParameter(key);
+			p.setValue(value);
 			if (p.getValue() != null) {
 				if (context == null) {
 					retrieveContext();
@@ -214,20 +247,6 @@ public class Job implements Comparable<Job> {
 				}
 				context.add(p);
 			}
-		}
-	}
-	
-	public void addReplaceContextVariable(String key, String value) throws Exception {
-		ContextParameter p = new ContextParameter(key);
-		p.setValue(value);
-		if (p.getValue() != null) {
-			if (context == null) {
-				retrieveContext();
-			}
-			if (context.contains(p)) {
-				context.remove(p);
-			}
-			context.add(p);
 		}
 	}
 	
@@ -252,10 +271,12 @@ public class Job implements Comparable<Job> {
 	}
 
 	public List<TRunJob> getTRunJobs() throws Exception {
-		if (tRunJobs == null) {
-			retrieveTRunJobs();
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			if (tRunJobs == null) {
+				retrieveTRunJobs();
+			}
+			return tRunJobs;
 		}
-		return tRunJobs;
 	}
 	
 	public List<Job> getAllEmbeddedJobs() throws Exception {
@@ -276,42 +297,50 @@ public class Job implements Comparable<Job> {
 	}
 	
 	public List<ContextParameter> getContext() throws Exception {
-		if (context == null) {
-			retrieveContext();
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			if (context == null) {
+				retrieveContext();
+			}
+			return context;
 		}
-		return context;
 	}
 
 	public List<Component> getComponents() throws Exception {
-		if (listComponents == null) {
-			retrieveComponents();
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			if (listComponents == null) {
+				retrieveComponents();
+			}
+			return listComponents;
 		}
-		return listComponents;
 	}
 	
 	public List<Component> getComponents(String componentName) throws Exception {
-		if (listComponents == null) {
-			retrieveComponents();
-		}
-		List<Component> list = new ArrayList<>();
-		for (Component c : listComponents) {
-			if (c.getComponentName().equalsIgnoreCase(componentName)) {
-				list.add(c);
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			if (listComponents == null) {
+				retrieveComponents();
 			}
+			List<Component> list = new ArrayList<>();
+			for (Component c : listComponents) {
+				if (c.getComponentName().equalsIgnoreCase(componentName)) {
+					list.add(c);
+				}
+			}
+			return list;
 		}
-		return list;
 	}
 	
 	public Component getComponent(String uniqueId) throws Exception {
-		if (listComponents == null) {
-			retrieveComponents();
-		}
-		for (Component c : listComponents) {
-			if (c.getUniqueId().equals(uniqueId)) {
-				return c;
+		synchronized (project) { // one lock for all jobs of the project: tRunJob reads other jobs
+			if (listComponents == null) {
+				retrieveComponents();
 			}
+			for (Component c : listComponents) {
+				if (c.getUniqueId().equals(uniqueId)) {
+					return c;
+				}
+			}
+			return null;
 		}
-		return null;
 	}
 	
 }

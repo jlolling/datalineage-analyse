@@ -39,13 +39,45 @@ public class Project {
 	
 	public Project() {}
 	
+	/**
+	 * Returns the project read only once per JVM (all jobs and connections), e.g. for several job instances
+	 * running tAnalyseTalendJobs. The key is the canonical path of the project folder.
+	 * A project without jobs (wrong folder) is not kept.
+	 * The jobs of the returned project are shared: do not change their context
+	 * (Job.addReplaceContextVariable) if other jobs analyse the project at the same time.
+	 * @param projectRootFolderPath the project folder (containing talend.project)
+	 * @return the project
+	 */
 	public static Project getProject(String projectRootFolderPath) throws Exception {
-		Project p = projectCache.get(projectRootFolderPath);
-		if (p == null) {
-			p = new Project(projectRootFolderPath);
-			projectCache.put(projectRootFolderPath, p);
+		String key = cacheKey(projectRootFolderPath);
+		synchronized (projectCache) {
+			Project p = projectCache.get(key);
+			if (p == null) {
+				p = new Project(projectRootFolderPath);
+				if (p.getCountJobs() > 0) {
+					projectCache.put(key, p);
+				}
+			}
+			return p;
 		}
-		return p;
+	}
+
+	/**
+	 * Removes the project from the cache: the next getProject reads it again.
+	 * @param projectRootFolderPath the project folder
+	 */
+	public static void removeProject(String projectRootFolderPath) throws Exception {
+		String key = cacheKey(projectRootFolderPath);
+		synchronized (projectCache) {
+			projectCache.remove(key);
+		}
+	}
+
+	private static String cacheKey(String projectRootFolderPath) throws Exception {
+		if (projectRootFolderPath == null || projectRootFolderPath.trim().isEmpty()) {
+			throw new IllegalArgumentException("projectRootFolderPath cannot be null or empty");
+		}
+		return new File(projectRootFolderPath.trim()).getCanonicalPath();
 	}
 	
 	/**
@@ -112,9 +144,8 @@ public class Project {
     public Job getLatestJob(String jobName) {
 		List<Job> list = mapNameJobs.get(jobName);
 		if (list != null && list.isEmpty() == false) {
-			Collections.sort(list);
-			// after sort, the latest is the first element
-			return list.get(0);
+			// the latest is the smallest (compareTo sorts descending), the list is not sorted: it is shared by the threads using a cached project
+			return Collections.min(list);
 		} else {
 			return null;
 		}
