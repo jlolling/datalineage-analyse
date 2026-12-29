@@ -58,8 +58,28 @@ tRESTClient (tasks) --row--> tFlowToIterate --iterate--> tJava (nothing)
 
 Usually the inner part is a child job called by tRunJob per task (job name and task id as context of the child job):
 the project is still read only once.
-Jobs called by tRunJob from the analysed job are not analysed with the values: the flow JOB_CHAIN lists them,
-they need an analysis of their own.
+### Child jobs
+
+With Job name and context values the jobs called by tRunJob are analysed too, with the context they get at runtime,
+and so on for their child jobs. Their rows have the name of the child job in JOB_NAME, their calls are in JOB_CHAIN.
+The context of a child job is built like tRunJob does it:
+
+1. the context of the child job selected in tRunJob (with *Use dynamic context* its expression),
+2. with *Transmit whole context* the values of all context variables of the calling job (with the task values),
+3. the rows of *Context Param*: an expression of string literals, numbers, `context.x` and `jobName` joined with `+`
+   is evaluated with the context of the calling job (e.g. `"dwh_" + context.env`).
+   Typically many values are filled in the calling job only at runtime (`globalMap`, a flow column like `row1.name`,
+   a method call). Such a value is not known: the child job gets the expression as written, not the value of its own context.
+   Table names using it are delivered as written (a flow column in brackets, e.g. `(row1.target)`, so that it is not
+   taken as `schema.table`), `globalMap` in SQL becomes `XXX` (e.g. `xxx.child2_t`), LOCATION, DATABASE and SCHEMA
+   show the expression.
+
+A job calling a job already in the call path (recursion) does not analyse it again. A job called twice with the same
+context is analysed once. A child job not in the project (e.g. a dynamic job) is skipped with a warning in the log.
+If a child job cannot be analysed, the whole job fails (see Die on error).
+
+Without context values or without Job name the child jobs are not followed: every job is analysed with its own context
+and JOB_CHAIN lists only the direct calls of each analysed job.
 
 ## Output flows
 

@@ -31,7 +31,16 @@ public class SQLCodeUtil {
 	        if (result) {
 	            StringBuffer sb = new StringBuffer();
 	            do {
-	                m.appendReplacement(sb, "XXX");
+	            	// inside the SQL text (not a Java concatenation with quotes and +) the white space belongs to the SQL
+	            	String g = m.group();
+	            	String replacement = "XXX";
+	            	if (Character.isWhitespace(g.charAt(0))) {
+	            		replacement = " " + replacement;
+	            	}
+	            	if (Character.isWhitespace(g.charAt(g.length() - 1))) {
+	            		replacement = replacement + " ";
+	            	}
+	                m.appendReplacement(sb, replacement);
 	                result = m.find();
 	            } while (result);
 	            m.appendTail(sb);

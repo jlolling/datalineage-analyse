@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:TalendProperties="http://www.talend.org/properties">
+  <TalendProperties:Project xmi:id="_TaskProject000000000001" label="TASK" description="" language="java" technicalLabel="TASK" local="true" author="_TaskUser000000000000001" type="DI" bigData="false"/>
+  <TalendProperties:User xmi:id="_TaskUser000000000000001" login="test@example.com"/>
+</xmi:XMI>

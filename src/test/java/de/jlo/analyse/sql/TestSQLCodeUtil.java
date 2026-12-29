@@ -198,6 +198,15 @@ public class TestSQLCodeUtil {
 	}
 	
 	@Test
+	public void testReplaceGlobalMapVarsInsideSqlText() throws Exception {
+		// Java concatenation: quotes and + belong to the Java code
+		assertEquals("\"select * from XXX.t\"", SQLCodeUtil.replaceGlobalMapVars("\"select * from \" + ((String)globalMap.get(\"s\")) + \".t\""));
+		// inside the SQL text (e.g. a context variable with this value): the white space stays
+		assertEquals("\"select * from XXX.t where a = 1\"", SQLCodeUtil.replaceGlobalMapVars("\"select * from ((String)globalMap.get(\"s\")).t where a = 1\""));
+		assertEquals("\"select * from XXX where a = 1\"", SQLCodeUtil.replaceGlobalMapVars("\"select * from ((String)globalMap.get(\"s\")) where a = 1\""));
+	}
+
+	@Test
 	public void testReplaceGlobalMapVarsNotFound() throws Exception {
 		String expected = "with idtype_til1 as (\n"
 	    + "        select b17_core.catalog_id_by_sysname('track_id_label'::character varying, 'productidentity_type'::character varying) as id\n"
