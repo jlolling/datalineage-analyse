@@ -37,6 +37,8 @@ To analyse a job with these values:
 2. In the next subjob (OnSubjobOk), tAnalyseTalendJobs with Job name set and *Use context values of a tAnalyseTalendJobsContext* checked.
 
 The values replace the values of the job's context (from Context names). An empty value keeps the value of the job.
+The flow may contain more variables than the job has (e.g. analysing all jobs with one set of values):
+a value counts only where the job uses its variable, the others are ignored without error.
 Values are given as at runtime, without quotes (like tContextLoad). They are used only for this analysis:
 the shared project is not changed, the next analysis gets the job's own context again.
 

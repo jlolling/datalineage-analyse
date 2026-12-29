@@ -116,6 +116,29 @@ public class TestAnalyseProject {
 	}
 
 	@Test
+	public void testContextValuesNotInAllJobs() throws Exception {
+		// the values (e.g. of a task) define more variables than most jobs have: no error, other jobs unchanged
+		AnalyseProject plain = new AnalyseProject(projectRoot);
+		plain.analyse();
+		List<String> rowsPlain = tableRows(plain);
+		AnalyseProject a = new AnalyseProject(projectRoot);
+		a.setContextValue("ora_host", "otherhost");
+		for (int i = 0; i < 50; i++) {
+			a.setContextValue("var_of_another_job_" + i, "value" + i);
+		}
+		a.analyse();
+		assertEquals(plain.getCountJobs(), a.getCountJobs());
+		List<String> rows = tableRows(a);
+		assertEquals(rowsPlain.size(), rows.size());
+		assertTrue(rows.toString(), rows.contains("test_oracle_tables|scott.emp|null|otherhost|read"));
+		for (String r : rowsPlain) {
+			if (r.contains("orahost1") == false) {
+				assertTrue(r, rows.contains(r));
+			}
+		}
+	}
+
+	@Test
 	public void testJobNameIsExact() throws Exception {
 		AnalyseProject a = new AnalyseProject(projectRoot);
 		a.setJobName("test_child_job1"); // the pattern would also find test_child_job11
