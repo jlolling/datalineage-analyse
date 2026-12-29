@@ -19,6 +19,10 @@ so in a loop every iteration has only the values of its own rows.
 
 A name that comes twice: the last value wins.
 
+Both columns must be selected and the component needs an input flow. Otherwise the job stops when the component starts,
+with a message naming what is missing (e.g. `tAnalyseTalendJobsContext_1: no column with the name of the context variable selected`):
+without them no value would be collected and tAnalyseTalendJobs would analyse with the job's own values without notice.
+
 ## Return values
 
 | Name | Description |

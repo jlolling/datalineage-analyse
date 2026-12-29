@@ -180,6 +180,24 @@ public class TestTemplatesGenerated {
 	}
 
 	@Test
+	public void testContextColumnsMissingFail() throws Exception {
+		// without the columns the main part does nothing: the analysis must not run silently without the values
+		for (String missing : new String[] {"NAME_COLUMN", "VALUE_COLUMN"}) {
+			Job job = new Job(true, false);
+			job.node.setParam("JOB_NAME", "\"test_oracle_tables\"");
+			job.useContextValues("ora_host", "tmchost");
+			job.contextNode.setParam(missing, "");
+			try {
+				job.run(new HashMap<>());
+				throw new AssertionError("Exception expected without " + missing);
+			} catch (RuntimeException e) {
+				String message = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
+				assertTrue(message, message.startsWith("tAnalyseTalendJobsContext_1: no column with the"));
+			}
+		}
+	}
+
+	@Test
 	public void testContextComponentNotRunFails() throws Exception {
 		Job job = new Job(true, false);
 		job.node.setParam("USE_CONTEXT_VALUES", true);
