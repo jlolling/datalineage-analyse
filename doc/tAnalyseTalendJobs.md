@@ -6,19 +6,58 @@ the tables every job reads, writes, creates and drops (TABLES), and the jobs eve
 The component reads the project folder directly, Talend Studio is not needed.
 Each job is analysed in its latest version.
 
+The project (all jobs and database connections) is read only once per Java process. Further runs of the component
+(in a loop, in other job instances started by tRunJob in the same process, also in parallel) use the same project.
+The project folder is the key (the same folder written in another way is the same project).
+Changes in the project folder during the run are not seen.
+
 ## Basic settings
 
 | Parameter | Description |
 |---|---|
 | Project folder | The folder of the project, the one containing `talend.project` (e.g. `<workspace>/MY_PROJECT`). |
+| Job name | Only the job with exactly this name is analysed (case ignored). Empty: all jobs. |
 | Context names | Context values in the jobs (host, database, table names in context variables) are taken from these contexts. Several names comma separated, the first one a job has is used. Default `"Default"`. |
+| Use context values of a tAnalyseTalendJobsContext | Checked: the context values collected by the selected [tAnalyseTalendJobsContext](tAnalyseTalendJobsContext.md) replace the values of the job's context (see below). The tAnalyseTalendJobsContext must have run before, e.g. in a subjob connected by OnSubjobOk. |
 | Die on error | Checked (default): a job that cannot be analysed stops the component. Unchecked: the job is skipped, the error is in `ERROR_MESSAGE` and counted in `NB_ERRORS`. |
 
 ## Advanced settings
 
 | Parameter | Description |
 |---|---|
-| Job name filter | Regular expression, only jobs whose name contains a match are analysed. Empty: all jobs. Use `^name$` for an exact name. |
+| Job name filter | Regular expression, only jobs whose name contains a match are analysed. Empty: all jobs. Together with Job name a job must match both. |
+
+## Context values from outside
+
+The values of context variables used for host, database and table names often do not come from the job, but from an
+outside source at runtime (e.g. the tasks of the Talend Management Console, a database table, a properties file).
+To analyse a job with these values:
+
+1. A flow with one row per context variable (name and value) ends in a tAnalyseTalendJobsContext.
+2. In the next subjob (OnSubjobOk), tAnalyseTalendJobs with Job name set and *Use context values of a tAnalyseTalendJobsContext* checked.
+
+The values replace the values of the job's context (from Context names). An empty value keeps the value of the job.
+Values are given as at runtime, without quotes (like tContextLoad). They are used only for this analysis:
+the shared project is not changed, the next analysis gets the job's own context again.
+
+Example: going through the tasks of the Talend Management Console:
+
+```
+tRESTClient (tasks) --row--> tFlowToIterate --iterate--> tJava (nothing)
+                                                           |
+                                                       OnSubjobOk
+                                                           |
+                       tDBInput (context of the task) --row--> tAnalyseTalendJobsContext
+                                                           |
+                                                       OnSubjobOk
+                                                           |
+                                 tAnalyseTalendJobs --TABLES--> tDBOutput
+```
+
+Usually the inner part is a child job called by tRunJob per task (job name and task id as context of the child job):
+the project is still read only once.
+Jobs called by tRunJob from the analysed job are not analysed with the values: the flow JOB_CHAIN lists them,
+they need an analysis of their own.
 
 ## Output flows
 
@@ -44,7 +83,7 @@ Rules:
 - A table without schema in the component or SQL gets the default schema of the connection (PostgreSQL `public`, MS SQL Server `dbo`, DB2 the user …).
 - Components without known database type (generic tDB components, SAP, tSQLScriptParser): DATABASE is null, everything before the last dot of the name is delivered as SCHEMA, also if it is the database.
 - Oracle: two tables with the same name in different Oracle schemas of one instance (`scott.emp`, `hr.emp`) give the same values in SCHEMA and TABLE_NAME.
-- A context variable without value in the chosen contexts becomes `placeholder` in table names. Choose the contexts with the parameter Context names (e.g. `"production,Default"`).
+- A context variable without value in the chosen contexts becomes `placeholder` in table names. Choose the contexts with the parameter Context names (e.g. `"production,Default"`), or give the values with a tAnalyseTalendJobsContext.
 
 Examples:
 

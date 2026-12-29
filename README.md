@@ -9,12 +9,17 @@ The component analyses all jobs of a project folder and delivers two flows:
 TABLES (JOB_NAME, DATABASE, SCHEMA, TABLE_NAME, LOCATION, IO_TYPE read/write/create/drop) and JOB_CHAIN (PARENT_JOB, CHILD_JOB).
 See [doc/tAnalyseTalendJobs.md](doc/tAnalyseTalendJobs.md).
 
+# Talend component tAnalyseTalendJobsContext
+Collects the values of context variables from a flow (one row per variable) for tAnalyseTalendJobs,
+e.g. the context of a task of the Talend Management Console.
+See [doc/tAnalyseTalendJobsContext.md](doc/tAnalyseTalendJobsContext.md).
+
 # Talend component tAnalyseSQLScript
 The component analyses one SQL script or all scripts of a folder and delivers one flow:
 SCRIPT, DATABASE, SCHEMA, TABLE_NAME, IO_TYPE (read/write/create/drop).
 See [doc/tAnalyseSQLScript.md](doc/tAnalyseSQLScript.md).
 
-`mvn clean install` builds both components and copies them into the Studio custom component folder (`custom_component_folder` in `~/.m2/settings.xml`).
+`mvn clean install` builds the components and copies them into the Studio custom component folder (`custom_component_folder` in `~/.m2/settings.xml`).
 
 # Analysing Talend Jobs
 The examples below use the library directly in tJava/tJavaFlex. The library jar with all dependencies is `jlo-talend-analyse-<version>-all.jar`.
@@ -81,13 +86,22 @@ if (job == null) {
 	throw new Exception("Job with name: " + context.job_name + " does not exist");
 }
 globalMap.put("job", job);
+// the context of this analysis: Project.getProject keeps the project and its jobs for the whole Java process,
+// do not change the context of the shared job (addReplaceContextVariable), the values would stay for the next analyses
+globalMap.put("jobContext", job.readContext("production,Default"));
 ```
 ### Add the task specific context to the job
 Because table names could be potentially build by context variables and and also one job could work for different tables in different task it is important to run this analysis in context of a task and provide the whole task-specific context variables to the job. The next code assumes you read in a flow the context variables (parameter name and value) and let the flow end in a tJavaRow.
-One good choice is to read them from the TMC via TMC API (get tasks)
+One good choice is to read them from the TMC via TMC API (get tasks). The component tAnalyseTalendJobsContext together with tAnalyseTalendJobs does all of this without code.
 ```
-de.jlo.analyse.talend.Job job = (de.jlo.analyse.talend.Job) globalMap.get("job");
-job.addReplaceContextVariable(input_row.parameter_name, input_row.parameter_value);
+@SuppressWarnings("unchecked")
+java.util.List<de.jlo.analyse.talend.ContextParameter> jobContext = (java.util.List<de.jlo.analyse.talend.ContextParameter>) globalMap.get("jobContext");
+de.jlo.analyse.talend.ContextParameter p = new de.jlo.analyse.talend.ContextParameter(input_row.parameter_name);
+p.setValue(input_row.parameter_value);
+if (p.getValue() != null) { // an empty value keeps the value of the job
+	jobContext.remove(p); // same name
+	jobContext.add(p);
+}
 ```
 ### Analyse the table usage
 Now analyse the job for table usage. We use here the Job object previously put into the globalMap.
@@ -95,7 +109,9 @@ We keep the new parser in the globalMap to use it in various flows for the resul
 ```
 de.jlo.analyse.talend.Job job = (de.jlo.analyse.talend.Job) globalMap.get("job");
 log.info("Start analysing job: " + job.getJobName());
-de.jlo.analyse.talend.AnalyseTables parser = new de.jlo.analyse.talend.AnalyseTables(job);
+@SuppressWarnings("unchecked")
+java.util.List<de.jlo.analyse.talend.ContextParameter> jobContext = (java.util.List<de.jlo.analyse.talend.ContextParameter>) globalMap.get("jobContext");
+de.jlo.analyse.talend.AnalyseTables parser = new de.jlo.analyse.talend.AnalyseTables(job, jobContext);
 globalMap.put("parser", parser); // put the parser to the globalMap to have it later
 globalMap.remove("errorLog");
 try {

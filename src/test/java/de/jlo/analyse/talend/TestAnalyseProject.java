@@ -96,6 +96,81 @@ public class TestAnalyseProject {
 		assertEquals(3, a.getCountJobs());
 	}
 
+	@Test
+	public void testJobNameAndContextValues() throws Exception {
+		AnalyseProject a = new AnalyseProject(projectRoot);
+		a.setJobName("TEST_ORACLE_TABLES"); // exact name, case ignored
+		a.setContextValue("ora_host", "otherhost");
+		a.setContextValue("ora_user", ""); // empty: the value of the job is kept
+		a.setContextValue("not_in_job", "x");
+		a.analyse();
+		assertEquals(1, a.getCountJobs());
+		List<String> rows = tableRows(a);
+		assertTrue(rows.toString(), rows.contains("test_oracle_tables|scott.emp|null|otherhost|read"));
+		assertFalse(rows.contains("test_oracle_tables|scott.emp|null|orahost1|read"));
+		// the cached project is shared: the next analysis without values gets the context of the job
+		AnalyseProject b = new AnalyseProject(projectRoot);
+		b.setJobName("test_oracle_tables");
+		b.analyse();
+		assertTrue(tableRows(b).contains("test_oracle_tables|scott.emp|null|orahost1|read"));
+	}
+
+	@Test
+	public void testJobNameIsExact() throws Exception {
+		AnalyseProject a = new AnalyseProject(projectRoot);
+		a.setJobName("test_child_job1"); // the pattern would also find test_child_job11
+		a.analyse();
+		assertEquals(1, a.getCountJobs());
+		AnalyseProject b = new AnalyseProject(projectRoot);
+		b.setJobName("test_child_job1");
+		b.setJobNamePattern("^test_job_chain$"); // both must match
+		b.analyse();
+		assertEquals(0, b.getCountJobs());
+	}
+
+	@Test
+	public void testProjectReadOnce() throws Exception {
+		Project p1 = Project.getProject(projectRoot);
+		Project p2 = Project.getProject(projectRoot + "/../TEST/");
+		assertTrue("the same canonical folder gives the cached project", p1 == p2);
+		Project.removeProject(projectRoot);
+		assertFalse(p1 == Project.getProject(projectRoot));
+	}
+
+	@Test
+	public void testParallelAnalyses() throws Exception {
+		List<Thread> threads = new ArrayList<>();
+		List<Throwable> errors = java.util.Collections.synchronizedList(new ArrayList<>());
+		List<String> hosts = java.util.Collections.synchronizedList(new ArrayList<>());
+		for (int i = 0; i < 8; i++) {
+			final String host = "host" + i;
+			Thread t = new Thread(() -> {
+				try {
+					AnalyseProject a = new AnalyseProject(projectRoot);
+					a.setDefaultContext("production,Default");
+					a.setContextValue("ora_host", host);
+					a.analyse();
+					for (String r : tableRows(a)) {
+						if (r.startsWith("test_oracle_tables|scott.emp|")) {
+							hosts.add(r);
+						}
+					}
+				} catch (Throwable e) {
+					errors.add(e);
+				}
+			});
+			threads.add(t);
+			t.start();
+		}
+		for (Thread t : threads) {
+			t.join();
+		}
+		assertTrue(errors.toString(), errors.isEmpty());
+		for (int i = 0; i < 8; i++) {
+			assertTrue(hosts.toString(), hosts.contains("test_oracle_tables|scott.emp|null|host" + i + "|read"));
+		}
+	}
+
 	@Test(expected = Exception.class)
 	public void testEmptyProjectFails() throws Exception {
 		new AnalyseProject(TestUtil.getWorkDir() + "src/test/java").analyse();

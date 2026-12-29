@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.github.jlolling</groupId>
   <artifactId>jlo-talend-analyse</artifactId>
-  <version>2.3</version>
+  <version>4.2</version>
   <licenses>
     <license>
       <name>The Apache Software License, Version 2.0</name>
@@ -47,6 +47,25 @@
             </goals>
             <configuration>
               <componentName>tAnalyseTalendJobs</componentName>
+            </configuration>
+          </execution>
+          <execution>
+            <id>tAnalyseSQLScript</id>
+            <goals>
+              <goal>component</goal>
+            </goals>
+            <configuration>
+              <componentName>tAnalyseSQLScript</componentName>
+            </configuration>
+          </execution>
+          <execution>
+            <id>tAnalyseTalendJobsContext</id>
+            <goals>
+              <goal>component</goal>
+            </goals>
+            <configuration>
+              <componentName>tAnalyseTalendJobsContext</componentName>
+              <noJars>true</noJars>
             </configuration>
           </execution>
         </executions>
