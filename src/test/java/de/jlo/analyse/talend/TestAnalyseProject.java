@@ -24,6 +24,40 @@ public class TestAnalyseProject {
 	}
 
 	@Test
+	public void testTableNamesWithJobNameAndConnectionDatabase() throws Exception {
+		// MySQL tables named with jobName, database from DBNAME of the referenced connection (context variable)
+		String job = "L_S_120_LOAD_SAP_CH_CustInvoice";
+		AnalyseProject a = new AnalyseProject(projectRoot);
+		a.setJobName(job);
+		a.analyse();
+		assertEquals(1, a.getCountJobs());
+		assertTrue(a.getErrors().isEmpty());
+		List<String> split = new ArrayList<>();
+		for (AnalyseProject.TableUsage t : a.getTables()) {
+			split.add(t.getDatabase() + "|" + t.getSchema() + "|" + t.getTableName() + "|" + t.getLocation() + "|" + t.getIoType());
+		}
+		String prefix = job.toLowerCase() + "_";
+		String[] written = {"lookupordertype", "customer_tmp", "customer", "customer_all", "invoicevbrk",
+				"invoicevbrp", "invoicevbak", "invoicevbap", "invoicelikp", "invoicevbfa"};
+		for (String t : written) {
+			assertTrue(t + ": " + split, split.contains("dkg_data|null|" + prefix + t + "|192.168.1.13|write"));
+			assertTrue(t + ": " + split, split.contains("dkg_data|null|" + prefix + t + "|192.168.1.13|create"));
+		}
+		String[] read = {"customer_tmp", "customer", "customer_all", "invoicevbrk"};
+		for (String t : read) {
+			assertTrue(t + ": " + split, split.contains("dkg_data|null|" + prefix + t + "|192.168.1.13|read"));
+		}
+		assertTrue(split.contains("dkg_data|null|" + prefix + "customer_tmp|192.168.1.13|drop"));
+		assertTrue(split.contains("dwh|null|dim_date|192.168.1.13|read"));
+		// every table of the MySQL connection has its database
+		for (String row : split) {
+			if (row.contains("|192.168.1.13|")) {
+				assertFalse(row, row.startsWith("null|"));
+			}
+		}
+	}
+
+	@Test
 	public void testAnalyseProject() throws Exception {
 		AnalyseProject a = new AnalyseProject(projectRoot);
 		a.setDefaultContext("production,Default");
@@ -33,7 +67,7 @@ public class TestAnalyseProject {
 		rows.forEach(System.out::println);
 		a.getJobChain().forEach(System.out::println);
 		System.out.println("Errors: " + a.getErrors());
-		assertEquals(14, a.getCountJobs());
+		assertEquals(15, a.getCountJobs());
 		assertTrue(a.getErrors().isEmpty());
 		// Oracle: no database, the instance is in SCHEMA; LOCATION is only the host
 		assertTrue(rows.contains("test_oracle_tables|scott.emp|null|orahost1|read"));
